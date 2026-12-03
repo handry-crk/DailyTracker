@@ -190,7 +190,7 @@ function render() {
   renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
-  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards();
+  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests();
 }
 const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
 const available = id => !$('#' + id).classList.contains('hidden');
@@ -594,6 +594,29 @@ function renderAnn() {
   $$('[data-delann]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengumuman ini?')) return; try { await api('/announcements/' + b.dataset.delann, {method:'DELETE'}); load(); } catch (e) { toast(e.message, true); } });
 }
 $('#formAnn').onsubmit = async e => { e.preventDefault(); try { await api('/announcements', {method:'POST', body:{title: $('#annTitle').value, text: $('#annText').value}}); $('#annTitle').value = ''; $('#annText').value = ''; toast('Pengumuman terbit'); load(); } catch (err) { toast(err.message, true); } };
+
+// ----- leave requests
+const LR_ST = {pending:'Menunggu', approved:'Disetujui', rejected:'Ditolak', cancelled:'Dibatalkan'};
+const lrWhen = r => fmtID(r.from, true) + (r.to !== r.from ? ' – ' + fmtID(r.to, true) : '');
+function renderLeaveRequests() {
+  const st = S.state, rows = st.leaveRequests || [];
+  if (mustReport()) {
+    $('#lrType').innerHTML = S.meta.leaveTypes.map(t => `<option>${t}</option>`).join('');
+    if (!$('#lrFrom').value) $('#lrFrom').value = st.today;
+    $('#leaveReqMine').innerHTML = rows.length ? rows.map(r => `<div class="row small" style="border-top:1px solid var(--line);padding:5px 0"><span class="pill ${r.status === 'approved' ? 'ontrack' : r.status === 'rejected' ? 'blocked' : r.status === 'pending' ? 'delay' : 'g'}">${LR_ST[r.status]}</span><b>${esc(r.type)}</b> ${lrWhen(r)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}${r.decisionNote ? ` <span class="muted">· ${esc(r.decidedBy)}: ${esc(r.decisionNote)}</span>` : ''}${r.status === 'pending' ? `<button class="btn sm ghost" data-lrcancel="${esc(r.id)}" type="button" style="margin-left:auto">Batalkan</button>` : ''}</div>`).join('') : '';
+    if (rows.some(r => r.status === 'pending')) $('#leaveReqBox').open = true;
+  }
+  if (priv()) {
+    const pend = rows.filter(r => r.status === 'pending');
+    $('#leaveReqPanel').innerHTML = `<h3>Pengajuan cuti / izin ${pend.length ? `<span class="pill delay">${pend.length} menunggu</span>` : ''}</h3>` + (pend.length ? pend.map(r => `<div class="row small" style="border-top:1px solid var(--line);padding:6px 0"><b>${esc(r.name)}</b> <span>${esc(r.type)} · ${lrWhen(r)}</span>${r.note ? `<span class="muted">· ${esc(r.note)}</span>` : ''}<span class="tiny muted">diajukan ${(r.createdAt || '').slice(0, 10)}</span><span class="row" style="margin-left:auto"><button class="btn sm" data-lrdec="${esc(r.id)}" data-ok="1" type="button">Setujui</button><button class="btn sm ghost" data-lrdec="${esc(r.id)}" data-ok="0" type="button">Tolak</button></span></div>`).join('') : '<p class="small muted" style="margin:0">Tidak ada pengajuan yang menunggu. Anggota mengajukan dari bagian Isi laporan → "Ajukan cuti / izin".</p>');
+    const nav = $('#nav button[data-id=sec-panel]'); if (nav) nav.innerHTML = 'Panel' + (pend.length ? ` <span class="pill delay" style="padding:1px 6px;font-size:.65rem">${pend.length}</span>` : '');
+  }
+}
+document.addEventListener('click', async e => {
+  const cb = e.target.closest('[data-lrcancel]'); if (cb) { if (!confirm('Batalkan pengajuan ini?')) return; try { await api(`/leave-requests/${cb.dataset.lrcancel}/cancel`, {method:'POST'}); toast('Pengajuan dibatalkan'); load(); } catch (err) { toast(err.message, true); } return; }
+  const db = e.target.closest('[data-lrdec]'); if (db) { const ok = db.dataset.ok === '1'; const note = ok ? '' : (prompt('Alasan penolakan (opsional):') ?? null); if (!ok && note === null) return; try { await api(`/leave-requests/${db.dataset.lrdec}/decide`, {method:'POST', body:{approve: ok, note}}); toast(ok ? 'Disetujui — hari cuti tercatat' : 'Ditolak'); load(); } catch (err) { toast(err.message, true); } }
+});
+$('#formLeaveReq').onsubmit = async e => { e.preventDefault(); try { await api('/leave-requests', {method:'POST', body:{from: $('#lrFrom').value, to: $('#lrTo').value || $('#lrFrom').value, type: $('#lrType').value, note: $('#lrNote').value}}); toast('Pengajuan terkirim ke Leader'); $('#lrNote').value = ''; $('#lrTo').value = ''; load(); } catch (err) { toast(err.message, true); } };
 
 // delegated clicks for report cards (team, mine, drawer)
 document.addEventListener('click', e => {

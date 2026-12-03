@@ -235,6 +235,7 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
         "announcements": [a for a in (s.get("announcements") or []) if a.get("active", True)],
         "announceSeenAt": actor.get("announceSeenAt") or "" if is_member(actor) else now_iso(),
         "pushCounts": await push.counts() if (privileged(actor) or is_member(actor)) else {},
+        "leaveRequests": (await svc.db.find("leave_requests", {"status": "pending"}, sort=[("createdAt", 1)])) if privileged(actor) else ((await svc.db.find("leave_requests", {"memberId": actor["id"]}, sort=[("createdAt", -1)], limit=10)) if is_member(actor) else []),
     }
     if is_member(actor) and actor.get("mustReport", True):
         prefix = ROLE_PREFIX.get(actor["role"], "LN")
@@ -359,6 +360,42 @@ async def add_leave(p: dict, actor=Depends(actor_from)):
 async def del_leave(lid: str, actor=Depends(actor_from)):
     require_priv(actor)
     await svc.delete_leave(lid, actor); svc.notify(); return {"ok": True}
+
+
+# ------------------------------------------------------------------ leave requests
+@app.get("/api/leave-requests")
+async def leave_requests(actor=Depends(actor_from)):
+    if privileged(actor):
+        rows = await svc.db.find("leave_requests", None, sort=[("createdAt", -1)], limit=200)
+    elif is_member(actor):
+        rows = await svc.db.find("leave_requests", {"memberId": actor["id"]}, sort=[("createdAt", -1)], limit=50)
+    else: raise ApiError("Silakan masuk", 401)
+    return {"requests": rows, "pending": sum(1 for r in rows if r["status"] == "pending")}
+
+
+@app.post("/api/leave-requests")
+async def leave_request_new(p: dict, actor=Depends(actor_from)):
+    require_member(actor)
+    rq = await svc.request_leave(actor, p)
+    team = await svc.team()
+    ids = [m["id"] for m in team if m.get("active", True) and m["role"] in set(LEADER_ROLES) | set(MONITOR_ROLES) and m["id"] != actor["id"]]
+    await push.send(ids, f"Pengajuan {rq['type'].lower()}: {actor['name']}", f"{fmt_id(rq['from'], True)}" + (f" – {fmt_id(rq['to'], True)}" if rq["to"] != rq["from"] else "") + (f" · {rq['note']}" if rq.get("note") else "") + " — ketuk untuk menyetujui.", url="/#sec-panel", tag="leave")
+    svc.notify(); return rq
+
+
+@app.post("/api/leave-requests/{rid}/cancel")
+async def leave_request_cancel(rid: str, actor=Depends(actor_from)):
+    require_member(actor)
+    rq = await svc.cancel_leave_request(rid, actor); svc.notify(); return rq
+
+
+@app.post("/api/leave-requests/{rid}/decide")
+async def leave_request_decide(rid: str, p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    rq = await svc.decide_leave_request(rid, actor, bool(p.get("approve")), p.get("note", ""))
+    when = fmt_id(rq["from"], True) + (f" – {fmt_id(rq['to'], True)}" if rq["to"] != rq["from"] else "")
+    await push.send([rq["memberId"]], f"{rq['type']} {when} {'disetujui ✅' if rq['status'] == 'approved' else 'ditolak'}", (rq.get("decisionNote") or ("Hari tersebut tidak perlu mengisi laporan." if rq["status"] == "approved" else "Hubungi Leader bila perlu penjelasan.")), url="/#sec-form", tag="leave")
+    svc.notify(); return rq
 
 
 # ------------------------------------------------------------------ panel

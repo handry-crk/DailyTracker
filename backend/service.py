@@ -294,6 +294,46 @@ class Service:
         await self.audit(actor, "Tambah cuti/izin", f"{m['name']} {typ} {f}–{t}")
         return lv
 
+    # ------------------------------------------------------------ leave requests (by members)
+    async def request_leave(self, member, p):
+        f, t = str(p.get("from") or ""), str(p.get("to") or p.get("from") or "")
+        try: parse_date(f); parse_date(t)
+        except Exception: raise ApiError("Tanggal tidak valid")
+        if t < f: raise ApiError("Tanggal selesai harus ≥ tanggal mulai")
+        if (parse_date(t) - parse_date(f)).days > 90: raise ApiError("Maksimal 90 hari per pengajuan")
+        if f < add_days(today_str(), -3): raise ApiError("Pengajuan mundur maksimal 3 hari (mis. sakit)")
+        typ = p.get("type") or "Cuti"
+        if typ not in LEAVE_TYPES: raise ApiError("Jenis tidak dikenal")
+        for lv in await self.db.find("leaves", {"memberId": member["id"]}):
+            if lv["from"] <= t and lv["to"] >= f: raise ApiError(f"Sudah ada cuti tercatat {lv['from']}–{lv['to']}")
+        for rq in await self.db.find("leave_requests", {"memberId": member["id"], "status": "pending"}):
+            if rq["from"] <= t and rq["to"] >= f: raise ApiError("Masih ada pengajuan yang menunggu di tanggal itu")
+        doc = {"id": new_id(), "memberId": member["id"], "name": member["name"], "from": f, "to": t, "type": typ,
+               "note": str(p.get("note") or "").strip()[:300], "status": "pending", "createdAt": now_iso(),
+               "decidedAt": None, "decidedBy": "", "decisionNote": "", "leaveId": None}
+        await self.db.insert("leave_requests", doc)
+        return doc
+
+    async def cancel_leave_request(self, rid, member):
+        rq = await self.db.find_one("leave_requests", {"id": rid})
+        if not rq or rq["memberId"] != member["id"]: raise ApiError("Pengajuan tidak ditemukan", 404)
+        if rq["status"] != "pending": raise ApiError("Hanya pengajuan yang masih menunggu yang bisa dibatalkan")
+        await self.db.update("leave_requests", {"id": rid}, {"status": "cancelled", "decidedAt": now_iso()})
+        return await self.db.find_one("leave_requests", {"id": rid})
+
+    async def decide_leave_request(self, rid, actor, approve, note=""):
+        rq = await self.db.find_one("leave_requests", {"id": rid})
+        if not rq: raise ApiError("Pengajuan tidak ditemukan", 404)
+        if rq["status"] != "pending": raise ApiError("Pengajuan sudah diputuskan")
+        upd = {"status": "approved" if approve else "rejected", "decidedAt": now_iso(), "decidedBy": actor.get("name", ""), "decisionNote": str(note or "").strip()[:300]}
+        if approve:
+            lv = await self.add_leave({"memberId": rq["memberId"], "from": rq["from"], "to": rq["to"], "type": rq["type"], "note": (rq.get("note") or "")[:120]}, actor)
+            upd["leaveId"] = lv["id"]
+        else:
+            await self.audit(actor, "Tolak cuti/izin", f"{rq['name']} {rq['type']} {rq['from']}–{rq['to']}")
+        await self.db.update("leave_requests", {"id": rid}, upd)
+        return await self.db.find_one("leave_requests", {"id": rid})
+
     async def delete_leave(self, lid, actor):
         lv = await self.db.find_one("leaves", {"id": lid})
         if not lv: raise ApiError("Cuti tidak ditemukan", 404)

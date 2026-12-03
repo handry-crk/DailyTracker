@@ -3,7 +3,7 @@ import copy, json, os, asyncio
 from .config import ENV
 
 COLLECTIONS = ["members", "reports", "report_history", "blockers", "leaves", "settings",
-               "reminder_logs", "audit_logs", "comments", "wla", "push_subs"]
+               "reminder_logs", "audit_logs", "comments", "wla", "push_subs", "leave_requests"]
 OPS = {"$gte", "$lte", "$gt", "$lt", "$in", "$ne", "$nin", "$exists"}
 
 

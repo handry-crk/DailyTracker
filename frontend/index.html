@@ -91,6 +91,11 @@
           <div id="fErr" class="err hidden"></div>
           <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="fSubmit">Kirim laporan</button><button class="btn ghost" type="button" id="fCancel" class="hidden">Batal</button></div>
         </form>
+        <details id="leaveReqBox" style="margin-top:14px"><summary>🏖️ Ajukan cuti / izin <span class="muted" style="font-weight:500">— hari yang disetujui tidak perlu mengisi laporan</span></summary>
+          <form id="formLeaveReq" class="row" style="margin-top:8px"><input id="lrFrom" type="date" style="width:auto;margin:0" required><span class="small muted">s.d.</span><input id="lrTo" type="date" style="width:auto;margin:0"><select id="lrType" style="width:auto;margin:0"></select><input id="lrNote" type="text" placeholder="keterangan (opsional)" style="width:auto;margin:0;flex:1;min-width:160px"><button class="btn sm" type="submit">Ajukan</button></form>
+          <p class="tiny muted" style="margin:6px 0 0">Leader/Manager menyetujui lewat Panel; Anda mendapat notifikasi. Pengajuan mundur maksimal 3 hari (mis. sakit).</p>
+          <div id="leaveReqMine" style="margin-top:8px"></div>
+        </details>
       </section>
 
       <section class="sec card" id="sec-status">
@@ -369,7 +374,8 @@
 
         <!-- CUTI -->
         <div class="ptab hidden" data-ptab="cuti">
-          <div class="pcard"><h3>Cuti / izin</h3>
+          <div class="pcard" id="leaveReqPanel" style="margin-bottom:12px"></div>
+          <div class="pcard"><h3>Cuti / izin tercatat</h3>
             <p class="tiny muted" style="margin:0 0 6px">Hari cuti tidak dihitung, tidak diingatkan, dan berarsir di grid 7 hari. Maksimal 90 hari per entri.</p>
             <form id="formLeave" class="row"><select id="lMember" style="width:auto;margin:0" required><option value="">Anggota…</option></select><input id="lFrom" type="date" style="width:auto;margin:0" required><input id="lTo" type="date" style="width:auto;margin:0"><select id="lType" style="width:auto;margin:0"></select><input id="lNote" type="text" placeholder="catatan" style="width:auto;margin:0"><button class="btn sm" type="submit">Tambah</button></form>
             <div id="leaveList" style="margin-top:10px"></div>

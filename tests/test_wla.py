@@ -185,3 +185,37 @@ def test_wla_vs_actual(c):
     at(NEXT_MON, "10:00")
     row = next(x for x in c.get("/api/wla/summary", headers=H(a["token"])).json()["rows"] if x["memberId"] == "agoy")
     assert row["fte"] > 1.28 and row["verdict"] == "over"
+
+
+def test_leave_requests(c):
+    import asyncio
+    from backend.server import push
+    delivered = []
+    async def fake(sub, payload): delivered.append((sub["memberId"], payload)); return True
+    push.transport = fake
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    c.post("/api/push/subscribe", json={"subscription": {"endpoint": "https://push.example/a", "keys": {"p256dh": "k", "auth": "a"}}}, headers=H(a["token"]))
+    c.post("/api/push/subscribe", json={"subscription": {"endpoint": "https://push.example/r", "keys": {"p256dh": "k", "auth": "a"}}}, headers=H(r["token"]))
+    assert c.post("/api/leave-requests", json={"from": "2026-11-10", "to": "2026-11-11", "type": "Cuti"}, headers=H(r["token"])).status_code == 400  # too far back
+    rq = c.post("/api/leave-requests", json={"from": WED, "to": THU, "type": "Cuti", "note": "Acara keluarga"}, headers=H(r["token"])).json()
+    assert rq["status"] == "pending" and any(d[0] == "agoy" and "Pengajuan cuti" in d[1] for d in delivered)
+    assert c.post("/api/leave-requests", json={"from": THU, "to": FRI, "type": "Izin"}, headers=H(r["token"])).status_code == 400  # overlaps pending
+    st = c.get("/api/state", headers=H(a["token"])).json(); assert len(st["leaveRequests"]) == 1
+    assert c.post(f"/api/leave-requests/{rq['id']}/decide", json={"approve": True}, headers=H(r["token"])).status_code == 403
+    dec = c.post(f"/api/leave-requests/{rq['id']}/decide", json={"approve": True}, headers=H(a["token"])).json()
+    assert dec["status"] == "approved" and dec["leaveId"] and any(d[0] == "rani" and "disetujui" in d[1] for d in delivered)
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    assert any(l["memberId"] == "rani" and l["from"] == WED for l in st["leaves"]) and st["leaveRequests"] == []
+    # on leave day: not in missing, pre-reminder skips her
+    at(WED, "20:05"); from backend.server import jobs
+    asyncio.new_event_loop().run_until_complete(jobs.pre_reminders(manual=True))
+    assert not any(d[0] == "rani" and "belum diisi" in d[1] for d in delivered)
+    assert "rani" in {m["id"] for m in c.get("/api/state", headers=H(a["token"])).json()["status"]["onLeave"]}
+    # reject + cancel flows
+    rq2 = c.post("/api/leave-requests", json={"from": NEXT_MON, "type": "Izin"}, headers=H(r["token"])).json()
+    assert c.post(f"/api/leave-requests/{rq2['id']}/cancel", headers=H(r["token"])).json()["status"] == "cancelled"
+    rq3 = c.post("/api/leave-requests", json={"from": NEXT_MON, "type": "Izin"}, headers=H(r["token"])).json()
+    dec = c.post(f"/api/leave-requests/{rq3['id']}/decide", json={"approve": False, "note": "Ada event"}, headers=H(a["token"])).json()
+    assert dec["status"] == "rejected" and any(d[0] == "rani" and "ditolak" in d[1] for d in delivered)
+    mine = c.get("/api/leave-requests", headers=H(r["token"])).json(); assert len(mine["requests"]) == 3
+    push.transport = None
