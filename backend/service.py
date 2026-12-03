@@ -56,6 +56,10 @@ class Service:
                 if k in patch["wla"]: w[k] = float(patch["wla"][k])
             for k in ("department", "category"):
                 if k in patch["wla"]: w[k] = str(patch["wla"][k]).strip()
+            if "deadline" in patch["wla"]:
+                v = str(patch["wla"]["deadline"] or "").strip()
+                if v: parse_date(v)
+                w["deadline"] = v
             if isinstance(patch["wla"].get("periodDays"), dict): w["periodDays"] = {k: float(v) for k, v in patch["wla"]["periodDays"].items()}
             s["wla"] = w
         if "scoreStartDate" in patch:

@@ -139,14 +139,14 @@
       </section>
 
       <section class="sec card hidden" id="sec-wla">
-        <h2>Beban kerja HR (WLA) <span class="sub">Task Individu per Function — frekuensi × waktu per periode → FTE</span></h2>
+        <h2>Beban kerja HR (WLA) <span class="sub">Task Individu per Function — frekuensi × waktu per periode → FTE</span><span class="row" style="margin-left:auto;gap:6px"><span class="pill red" id="wlaDeadline2">Deadline 1 Des 2026</span><a class="btn sm ghost" href="#sec-guide" id="wlaHelp">Cara mengisi</a></span></h2>
         <div id="wlaSummary" class="hidden"></div>
         <div id="wlaEditor"></div>
       </section>
 
       <section class="sec card" id="sec-guide">
         <h2>Panduan <span class="sub">cara mengisi, aturan, dan yang baru</span></h2>
-        <div class="tabs guide-tabs" id="guideTabs"><button class="on" data-tab="mulai" type="button">Mulai</button><button data-tab="aturan" type="button">Aturan</button><button data-tab="peran" type="button">Per peran</button><button data-tab="tanya" type="button">Tanya jawab</button><button data-tab="baru" type="button">Yang baru</button></div>
+        <div class="tabs guide-tabs" id="guideTabs"><button class="on" data-tab="mulai" type="button">Mulai</button><button data-tab="aturan" type="button">Aturan</button><button data-tab="peran" type="button">Per peran</button><button data-tab="wla" type="button">WLA HR</button><button data-tab="tanya" type="button">Tanya jawab</button><button data-tab="baru" type="button">Yang baru</button></div>
 
         <div class="gtab" data-tab="mulai">
           <div class="guide-grid">
@@ -187,6 +187,66 @@
             <div class="rolecard"><h4>Anggota</h4><ul><li>Isi laporan tiap hari kerja sebelum 21.00.</li><li>Tutup blocker sendiri bila sudah selesai.</li><li>Cek Laporan Saya untuk riwayat, KPI total, dan CSV pribadi.</li><li>Isi WLA HR sekali, perbarui bila tugas rutin berubah.</li></ul></div>
             <div class="rolecard"><h4>Leader</h4><ul><li>Wajib lapor seperti anggota.</li><li>Terima rekap 21.15 &amp; rekap mingguan Senin.</li><li>Laporan tim H-1/H-2/H-3 dan "3 hari terakhir" per anggota.</li><li>Panel: anggota, cuti, reset PIN, jadwal, ekspor, reset penilaian, pengumuman.</li><li>Review WLA dan unduh ZIP untuk HR.</li></ul></div>
             <div class="rolecard"><h4>Manager</h4><ul><li>Hanya memantau; tidak mengisi dan tidak dihitung.</li><li>Heatmap beban kerja dan peringkat lengkap.</li><li>Terima rekap mingguan.</li><li>Akses Panel penuh.</li></ul></div>
+          </div>
+        </div>
+
+        <div class="gtab hidden" data-tab="wla">
+          <div class="wla-guide">
+            <div class="wg-head"><div><b>Panduan pengisian WLA (Task Individu per Function)</b><div class="small muted">Workload Analysis untuk HR: daftar tugas rutin Anda, berapa sering dan berapa lama, supaya beban kerja per orang bisa diukur (FTE).</div></div><span class="pill red" id="wlaDeadlinePill">Deadline: Selasa, 1 Desember 2026</span></div>
+
+            <div class="wg-steps">
+              <div class="wg-step"><b>1</b><div><strong>Buka bagian WLA HR</strong><span>Menu <em>WLA HR</em> di atas. Satu daftar untuk satu orang; bisa disimpan sebagai draft dan dilanjutkan kapan saja.</span></div></div>
+              <div class="wg-step"><b>2</b><div><strong>Tulis Process Description</strong><span>Scope kerja secara umum, 3–8 proses. Contoh: <em>Brief, Produksi Konten, Project, Reporting, Koordinasi, Monitoring</em>.</span></div></div>
+              <div class="wg-step"><b>3</b><div><strong>Uraikan Activities di tiap proses</strong><span>Kegiatan nyata yang Anda kerjakan berulang. Gunakan <em>Saran dari laporan harian</em> agar tidak ada yang terlewat.</span></div></div>
+              <div class="wg-step"><b>4</b><div><strong>Isi Deliverable, Frek, Time, Periode</strong><span>Lihat arti tiap kolom di tabel bawah. Time = menit untuk <u>satu kali</u> pengerjaan, bukan total.</span></div></div>
+              <div class="wg-step"><b>5</b><div><strong>Cek FTE, lalu Kirim ke Leader</strong><span>FTE terhitung otomatis. Leader mereview dan mengunduh form Excel resmi untuk HR.</span></div></div>
+            </div>
+
+            <table class="tbl wg-table">
+              <tr><th style="width:150px">Kolom</th><th>Arti</th><th style="width:34%">Contoh</th></tr>
+              <tr><td><b>Category</b></td><td>Selalu <b>Marketing</b> — terisi otomatis.</td><td>Marketing</td></tr>
+              <tr><td><b>Sub Category</b></td><td><b>Job Title</b> Anda — terisi otomatis dari job function.</td><td>KOL Officer</td></tr>
+              <tr><td><b>Process Description</b></td><td>Scope of work secara general; payung besar pekerjaan.</td><td>Brief · Produksi Konten · Project · Reporting</td></tr>
+              <tr><td><b>Activities</b></td><td>Uraian aktivitas dari Process Description — apa yang benar-benar dikerjakan. Satu baris = satu aktivitas.</td><td>Produksi Konten → "Edit video daily posting", "Take foto produk"</td></tr>
+              <tr><td><b>Deliverable</b></td><td>Data/hasil yang sudah dikerjakan <b>tersimpan di mana</b>.</td><td>Google Drive/Konten/2026 · Sheet KOL Tracker · Notion · Email ke Leader</td></tr>
+              <tr><td><b>Frek</b></td><td>Frekuensi pengerjaan <b>selama periode</b> yang dipilih (berapa kali dalam satu periode).</td><td>3 (kali per Weekly) · 1 (kali per Daily) · 2 (kali per Monthly)</td></tr>
+              <tr><td><b>Time</b></td><td>Waktu pengerjaan <b>dalam menit</b> untuk satu kali pengerjaan.</td><td>Edit video 180 · Balas DM 20 · Meeting mingguan 60</td></tr>
+              <tr><td><b>Periode</b></td><td>Satuan waktu frekuensi, sesuai parameter HR.</td><td>Daily · Weekly · Monthly · Quarterly · Semesterly · Yearly</td></tr>
+            </table>
+
+            <div class="wg-grid">
+              <div class="wg-box"><b>Parameter periode (hari kerja)</b>
+                <table class="tbl"><tr><th>Periode</th><th style="text-align:right">Hari</th><th>Artinya</th></tr>
+                <tr><td>Daily</td><td style="text-align:right">1</td><td>tiap hari kerja</td></tr><tr><td>Weekly</td><td style="text-align:right">5</td><td>tiap minggu</td></tr><tr><td>Monthly</td><td style="text-align:right">22</td><td>tiap bulan</td></tr><tr><td>Quarterly</td><td style="text-align:right">52</td><td>tiap 3 bulan</td></tr><tr><td>Semesterly</td><td style="text-align:right">132</td><td>tiap 6 bulan</td></tr><tr><td>Yearly</td><td style="text-align:right">264</td><td>sekali setahun</td></tr></table>
+              </div>
+              <div class="wg-box"><b>Contoh satu proses yang benar</b>
+                <div class="wg-ex"><div class="wg-ex-p">Process: Produksi Konten</div>
+                  <div class="wg-ex-a"><span>1.1 Edit video daily posting</span><span class="muted">Drive/Konten/Video</span><span>Frek 1 · 180 mnt · Daily</span></div>
+                  <div class="wg-ex-a"><span>1.2 Take foto produk untuk feed</span><span class="muted">Drive/Konten/Foto</span><span>Frek 2 · 120 mnt · Weekly</span></div>
+                  <div class="wg-ex-a"><span>1.3 Revisi dari Leader</span><span class="muted">Drive/Konten/Video (versi)</span><span>Frek 3 · 30 mnt · Weekly</span></div>
+                </div>
+                <div class="small muted" style="margin-top:6px">Per tahun: 180×264 + 120×2×52,8 + 30×3×52,8 = <b>65.000 menit</b> ≈ 4,1 jam/hari dari proses ini saja.</div>
+              </div>
+            </div>
+
+            <div class="wg-grid">
+              <div class="wg-box"><b>Cara menghitung FTE</b>
+                <div class="small">Total menit/tahun = Σ Frek × Time × (264 ÷ hari periode)<br>Menit tersedia = 264 hari × 480 menit − allowance 10% = <b>114.048</b><br>FTE = total ÷ tersedia</div>
+                <div class="row" style="margin-top:8px;gap:6px"><span class="fte Underload">&lt; 1,00 Underload</span><span class="fte Normal">1,00–1,28 Normal</span><span class="fte Overload">&gt; 1,28 Overload</span></div>
+                <div class="tiny muted" style="margin-top:6px">FTE 1,0 = beban setara satu orang penuh. Angka ini membantu HR dan Leader menata ulang tugas, bukan menilai kinerja.</div>
+              </div>
+              <div class="wg-box"><b>Kesalahan yang sering terjadi</b>
+                <ul class="small" style="margin:6px 0 0;padding-left:18px">
+                  <li>Time diisi total seminggu, padahal yang diminta <b>per satu kali</b> pengerjaan.</li>
+                  <li>Frek "5" dengan periode Daily (mestinya Frek 1 Daily, atau Frek 5 Weekly).</li>
+                  <li>Activities ditulis seperti proses ("Konten") — harus kegiatan nyata ("Edit video daily posting").</li>
+                  <li>Deliverable kosong — HR perlu tahu hasilnya tersimpan di mana.</li>
+                  <li>Tugas insidental (event setahun sekali) dilewatkan — masukkan dengan periode Yearly.</li>
+                  <li>Lupa klik <b>Kirim ke Leader</b> — draft tidak terhitung di rekap HR.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="row" style="margin-top:12px"><a class="btn sm" href="#sec-wla">Isi WLA sekarang</a></div>
           </div>
         </div>
 

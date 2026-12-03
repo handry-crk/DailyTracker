@@ -10,7 +10,7 @@ DEFAULT_WLA = {
     "daysPerYear": 264, "periodDays": {"Daily": 1, "Weekly": 5, "Monthly": 22, "Quarterly": 52, "Semesterly": 132, "Yearly": 264},
     "minutesPerDay": 480, "allowancePct": 10,   # effective = 480 × (1 − 10%) = 432 min/day
     "thUnder": 1.0, "thOver": 1.28,            # FTE < 1.00 underload · 1.00–1.28 normal · > 1.28 overload (Permendagri 12/2008)
-    "department": "Marketing & Branding", "category": "Marketing/Brand & Creative",
+    "department": "Marketing & Branding", "category": "Marketing/Brand & Creative", "deadline": "2026-12-01",
 }
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "wla_template.xlsx")
 
