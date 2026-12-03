@@ -1,6 +1,6 @@
 import io, os, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from test_rules import c, reg, H, submit, at, MON, TUE, WED, THU, FRI  # noqa: F401 (fixtures)
+from test_rules import c, reg, H, submit, at, MON, TUE, WED, THU, FRI, NEXT_MON  # noqa: F401 (fixtures)
 import openpyxl
 
 TASKS = [
@@ -160,3 +160,28 @@ def test_attention_alert_and_last_seen(c):
     rows = {x["memberId"]: x for x in st["attention"]["rows"]}
     assert "bima" not in rows or not any("terakhir aktif" in x for x in rows["bima"]["reasons"])
     push.transport = None
+
+
+def test_wla_vs_actual(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    # 4 weeks of overloaded daily reports, but a tiny WLA → verdict "under"
+    import datetime
+    d = datetime.date(2026, 11, 2)
+    while d <= datetime.date(2026, 11, 27):
+        if d.isoweekday() <= 5: at(d.isoformat(), "21:30"); submit(c, r["token"], capacity="overload", hours=11, activity="a\nb\nc\nd\ne\nf")
+        d += datetime.timedelta(days=1)
+    at(NEXT_MON, "10:00")
+    c.put("/api/wla/members/rani", json={"tasks": [{"process": "Brief", "activity": "x", "freq": 1, "minutes": 30, "period": "Weekly"}]}, headers=H(a["token"]))
+    sm = c.get("/api/wla/summary", headers=H(a["token"])).json()
+    row = next(x for x in sm["rows"] if x["memberId"] == "rani")
+    assert row["actualLabel"] == "Overload" and row["verdict"] == "under" and row["weeksRated"] >= 3 and sm["stats"]["verdicts"]["under"] == 1
+    # huge WLA but light weeks → "over"
+    heavy = [{"process": "P", "activity": f"t{i}", "freq": 1, "minutes": 480, "period": "Daily"} for i in range(2)]
+    c.put("/api/wla/members/agoy", json={"tasks": heavy}, headers=H(a["token"]))
+    d = datetime.date(2026, 11, 2)
+    while d <= datetime.date(2026, 11, 27):
+        if d.isoweekday() <= 5: at(d.isoformat(), "15:00"); submit(c, a["token"], capacity="longgar", hours=6, activity="a")
+        d += datetime.timedelta(days=1)
+    at(NEXT_MON, "10:00")
+    row = next(x for x in c.get("/api/wla/summary", headers=H(a["token"])).json()["rows"] if x["memberId"] == "agoy")
+    assert row["fte"] > 1.28 and row["verdict"] == "over"

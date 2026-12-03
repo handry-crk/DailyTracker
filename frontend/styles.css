@@ -130,7 +130,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--tint);border-col
 .plan li.no::before{content:"⚠ ";color:var(--warn);font-weight:800}
 /* heatmap */
 .heat td.c{text-align:center;font-weight:800;font-size:.78rem;border-radius:6px}
-.heat .L{background:#E6F4EA;color:#1E8E3E}.heat .S{background:#F1F3F4;color:#5f6368}.heat .P{background:#FEF3DE;color:#B06000}.heat .O{background:#FCE8E6;color:#C5221F}
+.heat .L,span.heat .L{background:#E6F4EA;color:#1E8E3E}.heat .S{background:#F1F3F4;color:#5f6368}.heat .P{background:#FEF3DE;color:#B06000}.heat .O{background:#FCE8E6;color:#C5221F}
 .heat .cur{outline:2px solid var(--brand)}
 .heat td.c{cursor:pointer}
 /* panel */

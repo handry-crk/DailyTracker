@@ -52,6 +52,9 @@ CHANGELOG = [
      "items": ["Di Hari ini ada blok 'Perlu perhatian': pengisian < 60% (7/30 hari), ≥ 3 hari kerja berturut tidak lapor, atau tidak membuka app ≥ 5 hari — lengkap dengan kapan terakhir buka dan status pengingat HP.",
                "Peringatan dikirim otomatis ke Leader & Manager tiap hari kerja (bawaan 09.00) lewat notifikasi HP; ambang & jam diatur di Panel. Ada juga pesan WA siap tempel 'Perlu perhatian'.",
                "Panel menampilkan kapan setiap anggota terakhir membuka app."]},
+    {"id": 14, "date": "2026-12-03", "title": "WLA vs realisasi", "kinds": ["leader", "manager"],
+     "items": ["Rekap WLA kini menyandingkan FTE terencana dengan skor Beban kerja 4 minggu terakhir dari laporan harian, plus kesimpulan: sejalan, daftar WLA kurang lengkap, atau estimasi terlalu besar.",
+               "Kolom yang sama ikut di file rekap ZIP untuk HR."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

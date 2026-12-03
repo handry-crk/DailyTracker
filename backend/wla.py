@@ -89,21 +89,50 @@ class WLA:
         return {"days": days, "reports": len(reps), "suggestions": out}
 
     async def summary(self, team, settings):
+        """Per member: planned FTE (WLA) vs realised workload (last 4 weeks of daily reports) with a verdict."""
+        from . import logic
+        from .util import today_str, add_days, split_items
         p = params(settings)
+        today = today_str()
+        reports = await self.svc.reports_range(add_days(today, -35), today)
+        blockers = await self.svc.db.find("blockers"); leaves = await self.svc.db.find("leaves")
+        wl = {r["memberId"]: r for r in logic.workload(team, reports, blockers, leaves, settings, today, 4)["rows"]}
+        lines_per_day = {}
+        for r in reports:
+            lines_per_day.setdefault(r["memberId"], []).append(len(split_items(r.get("activity"))))
         rows = []
         for m in team:
             if not m.get("active", True) or not m.get("mustReport", True): continue
             doc = await self.get(m["id"])
             f = fte(doc["tasks"], p)
+            w = wl.get(m["id"]); cells = [c for c in (w["cells"] if w else []) if c["score"] is not None]
+            actual = round(sum(c["score"] for c in cells) / len(cells)) if cells else None
+            th = (settings.get("workload") or {})
+            tl, ts, tp = th.get("thLonggar", 40), th.get("thSeimbang", 60), th.get("thPadat", 80)
+            actual_label = None if actual is None else ("Longgar" if actual < tl else "Seimbang" if actual <= ts else "Padat" if actual <= tp else "Overload")
+            heavy_weeks = sum(1 for c in cells if c["score"] > ts)
+            light_weeks = sum(1 for c in cells if c["score"] < tl)
+            avg_lines = round(sum(lines_per_day.get(m["id"], [])) / len(lines_per_day[m["id"]]), 1) if lines_per_day.get(m["id"]) else None
+            daily_tasks = sum(1 for t in doc["tasks"] if t["period"] == "Daily")
+            verdict, note = "", ""
+            if not doc["tasks"]: verdict, note = "belum", "WLA belum diisi"
+            elif actual is None: verdict, note = "nodata", "belum ada laporan harian 4 minggu terakhir"
+            elif f["fte"] < p["thUnder"] and heavy_weeks >= 2: verdict, note = "under", f"FTE {f['fte']} tapi {heavy_weeks} dari {len(cells)} minggu Padat/Overload → daftar WLA kemungkinan kurang lengkap atau menit per tugas terlalu kecil"
+            elif f["fte"] > p["thOver"] and light_weeks >= 2: verdict, note = "over", f"FTE {f['fte']} tapi {light_weeks} dari {len(cells)} minggu Longgar → estimasi WLA kemungkinan terlalu besar"
+            elif avg_lines is not None and daily_tasks and avg_lines > daily_tasks * 2: verdict, note = "under", f"rata-rata {avg_lines} kegiatan/hari di laporan, WLA hanya {daily_tasks} aktivitas Daily → cek aktivitas yang belum tercatat"
+            else: verdict, note = "ok", "sejalan dengan realisasi"
             rows.append({"memberId": m["id"], "name": m["name"], "role": m["role"], "tasks": len(doc["tasks"]),
                          "processes": len({t["process"] for t in doc["tasks"]}), "status": doc.get("status") if doc["tasks"] else "empty",
-                         "updatedAt": doc.get("updatedAt"), **f})
+                         "updatedAt": doc.get("updatedAt"), **f,
+                         "actual": actual, "actualLabel": actual_label, "weeksRated": len(cells), "heavyWeeks": heavy_weeks, "lightWeeks": light_weeks,
+                         "avgLines": avg_lines, "dailyTasks": daily_tasks, "verdict": verdict, "note": note})
         rows.sort(key=lambda r: (-r["fte"], r["name"]))
         done = [r for r in rows if r["tasks"]]
         return {"rows": rows, "params": p, "stats": {
             "members": len(rows), "filled": len(done), "submitted": sum(1 for r in rows if r["status"] in ("submitted", "reviewed")),
             "avgFte": round(sum(r["fte"] for r in done) / len(done), 2) if done else 0,
-            "counts": {k: sum(1 for r in done if r["label"] == k) for k in ("Underload", "Normal", "Overload")}}}
+            "counts": {k: sum(1 for r in done if r["label"] == k) for k in ("Underload", "Normal", "Overload")},
+            "verdicts": {k: sum(1 for r in rows if r["verdict"] == k) for k in ("ok", "under", "over", "nodata", "belum")}}}
 
     # ------------------------------------------------------------ export
     def _xlsx(self, member, doc, settings):
@@ -153,13 +182,13 @@ class WLA:
                 if not doc["tasks"]: continue
                 z.writestr(f"WLA_{re.sub(r'[^A-Za-z0-9]+', '_', m['name'])}.xlsx", self._xlsx(m, doc, settings))
             wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Rekap WLA"
-            head = ["Nama", "Job Title", "Jumlah proses", "Jumlah aktivitas", "Menit/tahun", "Menit tersedia", "FTE", "Kategori", "Jam/hari", "Status", "Diperbarui"]
+            head = ["Nama", "Job Title", "Jumlah proses", "Jumlah aktivitas", "Menit/tahun", "Menit tersedia", "FTE", "Kategori", "Jam/hari", "Status", "Diperbarui", "Beban aktual 4 mgg (0-100)", "Label aktual", "Kesimpulan"]
             ws.append(head)
             for c in ws[1]: c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="B32E26")
             for r in summ["rows"]:
-                ws.append([r["name"], r["role"], r["processes"], r["tasks"], r["annualMinutes"], r["availableMinutes"], r["fte"], r["label"], r["hoursPerDay"], r["status"], str(r["updatedAt"] or "")[:10]])
+                ws.append([r["name"], r["role"], r["processes"], r["tasks"], r["annualMinutes"], r["availableMinutes"], r["fte"], r["label"], r["hoursPerDay"], r["status"], str(r["updatedAt"] or "")[:10], r["actual"] if r["actual"] is not None else "", r["actualLabel"] or "", r["note"]])
             p = summ["params"]
             ws.append([]); ws.append(["Parameter", f"{p['daysPerYear']} hari/tahun · {p['minutesPerDay']} menit/hari · allowance {p['allowancePct']}% · Underload < {p['thUnder']} · Normal {p['thUnder']}–{p['thOver']} · Overload > {p['thOver']}"])
-            for col, w in zip("ABCDEFGHIJK", (28, 22, 14, 16, 14, 14, 8, 12, 10, 12, 12)): ws.column_dimensions[col].width = w
+            for col, w in zip("ABCDEFGHIJKLMN", (28, 22, 14, 16, 14, 14, 8, 12, 10, 12, 12, 14, 12, 60)): ws.column_dimensions[col].width = w
             b2 = io.BytesIO(); wb.save(b2); z.writestr(f"00_Rekap_WLA_{today_str()}.xlsx", b2.getvalue())
         return f"WLA_Marketing_{today_str()}.zip", buf.getvalue()
