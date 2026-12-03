@@ -502,9 +502,14 @@ async def events(request: Request):
 if os.path.isdir(FRONTEND):
     app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
+    import time as _time
+    ASSET_V = os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:8] or str(int(_time.time()))
+
     @app.get("/")
     async def index():
-        return FileResponse(os.path.join(FRONTEND, "index.html"), headers={"Cache-Control": "no-cache"})
+        with open(os.path.join(FRONTEND, "index.html"), encoding="utf-8") as f:
+            html_doc = f.read().replace("?v=1", "?v=" + ASSET_V)
+        return Response(html_doc, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/manifest.webmanifest")
     async def manifest():
