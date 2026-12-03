@@ -144,6 +144,65 @@
         <div id="wlaEditor"></div>
       </section>
 
+      <section class="sec card" id="sec-guide">
+        <h2>Panduan <span class="sub">cara mengisi, aturan, dan yang baru</span></h2>
+        <div class="tabs guide-tabs" id="guideTabs"><button class="on" data-tab="mulai" type="button">Mulai</button><button data-tab="aturan" type="button">Aturan</button><button data-tab="peran" type="button">Per peran</button><button data-tab="tanya" type="button">Tanya jawab</button><button data-tab="baru" type="button">Yang baru</button></div>
+
+        <div class="gtab" data-tab="mulai">
+          <div class="guide-grid">
+            <div class="demo" id="demo" aria-hidden="true">
+              <div class="demo-card">
+                <div class="demo-top"><span class="demo-name">Laporan hari ini</span><span class="code demo-code">KOLO 013</span></div>
+                <div class="demo-lines"><span class="demo-line">Follow up 5 KOL batch Desember</span><span class="demo-line">Brief konten kuah keju</span><span class="demo-line">Rekap insight minggu lalu</span></div>
+                <div class="demo-row"><span class="demo-status">On track</span><span class="demo-cap">Pas</span><span class="demo-hours">8 jam</span></div>
+                <div class="demo-send"><span class="demo-btn">Kirim laporan</span><span class="demo-done">✓ Terkirim · KOLO 013</span></div>
+              </div>
+              <div class="demo-clock">sebelum <b>21.00</b> WIB</div>
+            </div>
+            <ol class="steps-anim">
+              <li><b>1</b><div><strong>Buka sebelum 21.00 WIB</strong><span>Satu laporan per hari kerja. Lewat batas, tanggal itu tidak bisa diisi lagi (tanpa backdate).</span></div></li>
+              <li><b>2</b><div><strong>Tulis activity, satu per baris</strong><span>Kalimat pendek, mulai dengan kata kerja: "Follow up 5 KOL", "Edit video daily posting". Kode activity dibuat otomatis.</span></div></li>
+              <li><b>3</b><div><strong>Pilih status jujur</strong><span>On track = sesuai rencana · Delay = mundur, masih jalan · Blocked = berhenti, tulis blocker-nya — Leader akan membantu.</span></div></li>
+              <li><b>4</b><div><strong>Isi angka KPI &amp; kapasitas</strong><span>Angka hari ini (posting, chat, KOL, dst.) dan beban hari ini: Longgar / Pas / Padat / Overload + jam kerja. Bukan penilaian kinerja.</span></div></li>
+              <li><b>5</b><div><strong>Rencana besok, lalu kirim</strong><span>Satu poin per baris. Besok, rencana ini dibandingkan dengan activity Anda. Salah? Edit sampai 3 hari ke belakang.</span></div></li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="gtab hidden" data-tab="aturan">
+          <div class="rules">
+            <div class="rule"><i>⏰</i><div><b>Batas 21.00 WIB</b><span>Hari kerja Senin–Jumat. Pengingat 20.00 untuk yang belum mengisi; rekap ke Leader 21.15; yang terlewat ditagih keesokan pagi.</span></div></div>
+            <div class="rule"><i>🚫</i><div><b>Tanpa backdate</b><span>Laporan hanya untuk hari ini. Laporan yang sudah ada boleh diperbaiki sampai 3 hari ke belakang; jam kirim dan kode tidak berubah, versi lama tersimpan.</span></div></div>
+            <div class="rule"><i>🏷️</i><div><b>Kode activity otomatis</b><span>PREFIX + nomor urut per job function (KOLL 001, ML 012, CP 100). Dipakai untuk rujukan di meeting.</span></div></div>
+            <div class="rule"><i>🧱</i><div><b>Blocker jadi tiket</b><span>Isi kolom blocker → tiket terbuka otomatis, umurnya dihitung. Pemilik atau Leader menutupnya; merah bila ≥ 3 hari.</span></div></div>
+            <div class="rule"><i>🏖️</i><div><b>Cuti / izin</b><span>Leader mencatat cuti di Panel. Hari cuti tidak dihitung, tidak diingatkan, dan berarsir di grid 7 hari.</span></div></div>
+            <div class="rule"><i>🏆</i><div><b>Peringkat kedisiplinan</b><span>% hari kerja terisi → tepat waktu → streak → rata-rata jam kirim. Anggota melihat 3 teratas dan posisinya sendiri.</span></div></div>
+            <div class="rule"><i>⚖️</i><div><b>Beban kerja</b><span>Skor mingguan 0–100 dari kapasitas, jam kerja, Delay/Blocked, jam kirim, volume, dan rencana terbawa. Longgar &lt; 40 · Seimbang 40–60 · Padat 61–80 · Overload &gt; 80.</span></div></div>
+            <div class="rule"><i>📋</i><div><b>WLA untuk HR</b><span>Daftar tugas rutin (process → activities, frekuensi, menit, periode) → FTE. Kirim ke Leader; Leader review dan unduh form Excel untuk HR.</span></div></div>
+          </div>
+        </div>
+
+        <div class="gtab hidden" data-tab="peran">
+          <div class="roles3">
+            <div class="rolecard"><h4>Anggota</h4><ul><li>Isi laporan tiap hari kerja sebelum 21.00.</li><li>Tutup blocker sendiri bila sudah selesai.</li><li>Cek Laporan Saya untuk riwayat, KPI total, dan CSV pribadi.</li><li>Isi WLA HR sekali, perbarui bila tugas rutin berubah.</li></ul></div>
+            <div class="rolecard"><h4>Leader</h4><ul><li>Wajib lapor seperti anggota.</li><li>Terima rekap 21.15 &amp; rekap mingguan Senin.</li><li>Laporan tim H-1/H-2/H-3 dan "3 hari terakhir" per anggota.</li><li>Panel: anggota, cuti, reset PIN, jadwal, ekspor, reset penilaian, pengumuman.</li><li>Review WLA dan unduh ZIP untuk HR.</li></ul></div>
+            <div class="rolecard"><h4>Manager</h4><ul><li>Hanya memantau; tidak mengisi dan tidak dihitung.</li><li>Heatmap beban kerja dan peringkat lengkap.</li><li>Terima rekap mingguan.</li><li>Akses Panel penuh.</li></ul></div>
+          </div>
+        </div>
+
+        <div class="gtab hidden" data-tab="tanya">
+          <details class="faq"><summary>Lupa PIN?</summary><p>Minta Leader klik <b>Reset PIN</b> di Panel. Saat masuk berikutnya, PIN yang Anda ketik menjadi PIN baru.</p></details>
+          <details class="faq"><summary>Salah ketik di laporan kemarin?</summary><p>Buka Laporan Saya atau Laporan tim → <b>Edit</b> pada laporan Anda (maksimal 3 hari ke belakang). Jam kirim dan kode tetap; versi lama tersimpan.</p></details>
+          <details class="faq"><summary>Lembur sampai lewat 21.00, bagaimana?</summary><p>Isi dulu secukupnya sebelum 21.00 (activity yang sudah jalan), lalu edit setelah selesai. Yang dinilai tepat waktu adalah jam kirim pertama.</p></details>
+          <details class="faq"><summary>Angka KPI ditulis bagaimana?</summary><p>Angka saja. "18.400" dibaca 18400. Huruf ditolak. Kosongkan bila tidak ada.</p></details>
+          <details class="faq"><summary>Kapasitas "Overload" apakah berdampak ke penilaian?</summary><p>Tidak. Kapasitas dipakai untuk melihat beban tim agar Leader bisa menata ulang pekerjaan. Isi sejujurnya.</p></details>
+          <details class="faq"><summary>Sedang cuti tapi dapat pengingat?</summary><p>Cuti belum dicatat. Minta Leader menambahkan di Panel → Cuti/izin; setelah itu hari cuti tidak dihitung.</p></details>
+          <details class="faq"><summary>Perlu laporan lebih dari 90 hari?</summary><p>Leader bisa mengekspor CSV rentang tanggal apa pun dari Panel.</p></details>
+        </div>
+
+        <div class="gtab hidden" data-tab="baru"><div id="newsAll"></div></div>
+      </section>
+
       <section class="sec card hidden" id="sec-panel">
         <h2>Panel Leader &amp; Manager</h2>
         <div class="panel-grid">
@@ -189,6 +248,10 @@
               <button class="btn sm" type="submit">Tambah</button>
             </form>
             <div id="leaveList" style="margin-top:8px"></div>
+            <h3 class="small b" style="margin-top:16px">Pengumuman</h3>
+            <p class="small muted">Muncul sekali di awal setelah anggota masuk; tetap bisa dibaca di Panduan → Yang baru.</p>
+            <form id="formAnn"><input id="annTitle" type="text" placeholder="Judul singkat (opsional)"><textarea id="annText" style="min-height:60px" placeholder="Isi pengumuman…" required></textarea><div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Terbitkan</button></div></form>
+            <div id="annList" style="margin-top:8px"></div>
             <h3 class="small b" style="margin-top:16px">Reset penilaian</h3>
             <p class="small muted">Peringkat &amp; kedisiplinan dihitung mulai tanggal ini. Centang "hapus" untuk membuang laporan uji coba sebelum tanggal tersebut (backup dibuat otomatis).</p>
             <form id="formReset" class="row">
@@ -214,6 +277,7 @@
 </main>
 <button class="btn fab hidden" id="fab" type="button">✍️ Isi laporan hari ini</button>
 <div id="drawer"></div>
+<div id="news"></div>
 <div id="toast" class="toast hidden"></div>
 <script src="/static/app.js?v=1"></script>
 </body>

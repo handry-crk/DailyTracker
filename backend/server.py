@@ -12,7 +12,8 @@ from .db import make_db
 from .service import Service, ApiError
 from .jobs import Jobs
 from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte
-from .util import (today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
+from .changelog import for_kind, LATEST
+from .util import (new_id as new_id_, today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
                    workdays_back, is_workday, Clock, now_iso)
 from . import logic
 
@@ -156,6 +157,37 @@ async def view_login():
     return {"token": view_token()}
 
 
+@app.post("/api/auth/changelog-seen")
+async def changelog_seen(p: dict, actor=Depends(actor_from)):
+    require_member(actor)
+    upd = {}
+    if p.get("id") is not None: upd["changelogSeen"] = max(int(actor.get("changelogSeen") or 0), int(p["id"]))
+    if p.get("announceAt"): upd["announceSeenAt"] = max(str(actor.get("announceSeenAt") or ""), str(p["announceAt"]))
+    if upd: await svc.db.update("members", {"id": actor["id"]}, upd)
+    return {"ok": True}
+
+
+@app.post("/api/announcements")
+async def add_announcement(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    text = str(p.get("text") or "").strip()
+    if len(text) < 5: raise ApiError("Isi pengumuman minimal 5 karakter")
+    s = await svc.settings(); lst = list(s.get("announcements") or [])
+    lst.append({"id": new_id_(), "text": text[:600], "title": str(p.get("title") or "").strip()[:80], "publishedAt": now_iso(), "createdBy": actor.get("name", ""), "active": True})
+    s["announcements"] = lst[-20:]
+    await svc.db.replace("settings", {"id": "main"}, s)
+    await svc.audit(actor, "Pengumuman", text[:80]); svc.notify()
+    return {"ok": True, "announcements": s["announcements"]}
+
+
+@app.delete("/api/announcements/{aid}")
+async def del_announcement(aid: str, actor=Depends(actor_from)):
+    require_priv(actor)
+    s = await svc.settings(); s["announcements"] = [a for a in (s.get("announcements") or []) if a.get("id") != aid]
+    await svc.db.replace("settings", {"id": "main"}, s); svc.notify()
+    return {"ok": True}
+
+
 # ------------------------------------------------------------------ state
 def redact(r):
     return {k: r.get(k) for k in ("id", "date", "memberId", "name", "role", "code", "status", "submittedAt", "editedAt", "capacity")}
@@ -195,6 +227,10 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
         "ranking": rk, "trends": logic.trends(team, all_reps, date, 8),
         "quickDates": [{"date": d, "label": "Hari ini" if d == today else f"H-{i}", "sub": fmt_id(d, short=True)} for i, d in enumerate(quick)],
         "nextCode": None,
+        "changelog": for_kind(actor["kind"]) if actor["kind"] != "anon" else [],
+        "changelogSeen": int(actor.get("changelogSeen") or 0) if is_member(actor) else LATEST,
+        "announcements": [a for a in (s.get("announcements") or []) if a.get("active", True)],
+        "announceSeenAt": actor.get("announceSeenAt") or "" if is_member(actor) else now_iso(),
     }
     if is_member(actor) and actor.get("mustReport", True):
         prefix = ROLE_PREFIX.get(actor["role"], "LN")

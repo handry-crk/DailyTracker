@@ -67,3 +67,25 @@ def test_wla_suggest_and_export(c):
     one = c.get("/api/wla/export?memberId=hamdi", headers=H(a["token"]))
     assert one.status_code == 200 and "xlsx" in one.headers["content-disposition"]
     assert c.get("/api/wla/export?memberId=agoy", headers=H(r["token"])).status_code == 403
+
+
+def test_changelog_and_announcements(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    st = c.get("/api/state", headers=H(r["token"])).json()
+    assert st["changelogSeen"] == 0 and len(st["changelog"]) >= 5 and all("leader" not in x["kinds"] for x in st["changelog"])
+    lead = c.get("/api/state", headers=H(a["token"])).json()
+    assert any("leader" in x["kinds"] for x in lead["changelog"])
+    top = max(x["id"] for x in st["changelog"])
+    assert c.post("/api/auth/changelog-seen", json={"id": top}, headers=H(r["token"])).status_code == 200
+    assert c.get("/api/state", headers=H(r["token"])).json()["changelogSeen"] == top
+    assert c.post("/api/announcements", json={"text": "Besok libur"}, headers=H(r["token"])).status_code == 403
+    assert c.post("/api/announcements", json={"text": "ab"}, headers=H(a["token"])).status_code == 400
+    res = c.post("/api/announcements", json={"title": "Libur", "text": "Besok libur bersama, tidak perlu lapor."}, headers=H(a["token"])).json()
+    aid = res["announcements"][0]["id"]
+    st = c.get("/api/state", headers=H(r["token"])).json()
+    assert len(st["announcements"]) == 1 and st["announceSeenAt"] == ""
+    c.post("/api/auth/changelog-seen", json={"announceAt": st["announcements"][0]["publishedAt"]}, headers=H(r["token"]))
+    assert c.get("/api/state", headers=H(r["token"])).json()["announceSeenAt"] == st["announcements"][0]["publishedAt"]
+    assert c.delete(f"/api/announcements/{aid}", headers=H(a["token"])).status_code == 200
+    assert c.get("/api/state", headers=H(r["token"])).json()["announcements"] == []
+    assert c.get("/api/state").json()["changelog"] == []

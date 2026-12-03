@@ -109,11 +109,11 @@ function render() {
   renderNav(); renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
-  renderWla();
+  renderWla(); renderNews(); if (priv()) renderAnn();
   $('#fab').classList.toggle('hidden', !(mustReport() && !mineToday && !S.editing) || window.innerWidth >= 720);
 }
 function renderNav() {
-  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-panel','Panel']];
+  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
   $('#nav').innerHTML = items.filter(([id]) => !$('#' + id).classList.contains('hidden')).map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join('');
 }
 $('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); renderNav(); };
@@ -420,6 +420,41 @@ function drawWla() {
 }
 function procHtml(g, gi, ro) { return `<div class="wla-proc"><div class="ph"><span class="tiny muted b">PROCESS</span><input class="pname" type="text" value="${esc(g.process)}" placeholder="mis. Produksi Konten" ${ro ? 'readonly' : ''}>${ro ? '' : '<button class="x" data-delproc type="button" title="Hapus process">✕</button>'}</div><div class="acts">${g.acts.map(a => actHtml(a, ro)).join('')}</div>${ro ? '' : '<button class="btn sm ghost" data-addact type="button" style="margin-top:6px">+ Activity</button>'}</div>`; }
 function actHtml(a, ro) { const r = ro ? 'readonly' : ''; return `<div class="wla-act"><input data-f="activity" type="text" value="${esc(a.activity)}" placeholder="Activity" ${r}><input data-f="deliverable" type="text" value="${esc(a.deliverable || '')}" placeholder="Deliverable (tersimpan di mana)" ${r}><input data-f="freq" type="number" min="0.5" step="0.5" value="${a.freq}" title="Frekuensi per periode" ${r}><input data-f="minutes" type="number" min="1" step="5" value="${a.minutes}" title="Menit per pengerjaan" ${r}><select data-f="period" ${ro ? 'disabled' : ''}>${PERIODS.map(p => `<option ${p === a.period ? 'selected' : ''}>${p}</option>`).join('')}</select>${ro ? '<span></span>' : '<button class="x" data-delact type="button" title="Hapus">✕</button>'}</div>`; }
+
+// ----- Panduan tabs + step animation
+$$('#guideTabs button').forEach(b => b.onclick = () => { $$('#guideTabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.gtab').forEach(t => t.classList.toggle('hidden', t.dataset.tab !== b.dataset.tab)); if (b.dataset.tab === 'mulai') animateSteps(); });
+function animateSteps() { const li = $$('.steps-anim li'); li.forEach((el, i) => { el.classList.remove('in'); setTimeout(() => el.classList.add('in'), 120 + i * 160); }); }
+new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting) { animateSteps(); } }); }, {threshold: .25}).observe($('#sec-guide'));
+// highlight the step matching the demo phase (12 s loop)
+setInterval(() => { const li = $$('.steps-anim li'); if (!li.length || $('#sec-guide').classList.contains('hidden')) return; const t = (((document.timeline && document.timeline.currentTime) || performance.now()) / 1000) % 12; const idx = t < 1 ? 0 : t < 4 ? 1 : t < 5 ? 2 : t < 6.6 ? 3 : t < 10.5 ? 4 : -1; li.forEach((el, i) => el.classList.toggle('now', i === idx)); }, 400);
+
+// ----- "Yang baru" (changelog + pengumuman), shown once after login
+let newsShown = false;
+function renderNews() {
+  const st = S.state;
+  const all = $('#newsAll');
+  const anns = (st.announcements || []).slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const annHtml = anns.map(a => `<div class="news-item ann"><h4>${esc(a.title || 'Pengumuman')}</h4><div class="d">${esc(a.publishedAt.slice(0, 10))} · ${esc(a.createdBy)}</div><p style="margin:4px 0 0;font-size:.88rem;white-space:pre-wrap">${esc(a.text)}</p></div>`).join('');
+  const logHtml = (st.changelog || []).map(c => `<div class="news-item"><h4>${esc(c.title)}</h4><div class="d">${esc(c.date)}</div><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
+  all.innerHTML = (annHtml || logHtml) ? (annHtml ? '<div class="small b" style="margin-top:6px">Pengumuman</div>' + annHtml : '') + (logHtml ? '<div class="small b" style="margin-top:10px">Pembaruan aplikasi</div>' + logHtml : '') : '<p class="muted small">Belum ada pembaruan.</p>';
+  if (!isMember() || newsShown) return;
+  const fresh = (st.changelog || []).filter(c => c.id > (st.changelogSeen || 0));
+  const freshAnn = anns.filter(a => a.publishedAt > (st.announceSeenAt || '') && a.createdBy !== A().name);
+  if (!fresh.length && !freshAnn.length) return;
+  newsShown = true;
+  const html = `<div class="sheet-bg" id="newsBg"><div class="sheet">${freshAnn.length ? `<h2>Pengumuman</h2>${freshAnn.map(a => `<div class="news-item ann"><h4>${esc(a.title || 'Pengumuman')}</h4><div class="d">${esc(a.publishedAt.slice(0, 10))} · ${esc(a.createdBy)}</div><p style="margin:4px 0 0;font-size:.88rem;white-space:pre-wrap">${esc(a.text)}</p></div>`).join('')}` : ''}${fresh.length ? `<h2 style="${freshAnn.length ? 'margin-top:14px' : ''}">Yang baru di Daily Tracker</h2><p class="small muted" style="margin:4px 0 6px">Perubahan sejak terakhir Anda membukanya.</p>${fresh.map(c => `<div class="news-item"><h4>${esc(c.title)}</h4><div class="d">${esc(c.date)}</div><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}` : ''}<div class="row spread" style="margin-top:14px"><a href="#sec-guide" class="small b red" id="newsAllLink">Lihat semua di Panduan</a><button class="btn" id="newsOk" type="button">Mengerti</button></div></div></div>`;
+  $('#news').innerHTML = html;
+  const seen = async () => { $('#news').innerHTML = ''; try { await api('/auth/changelog-seen', {method:'POST', body:{id: Math.max(0, ...fresh.map(c => c.id)), announceAt: freshAnn.map(a => a.publishedAt).sort().pop() || null}}); S.state.changelogSeen = Math.max(S.state.changelogSeen || 0, ...fresh.map(c => c.id)); } catch (e) {} };
+  $('#newsOk').onclick = seen;
+  $('#newsAllLink').onclick = () => { seen(); $$('#guideTabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'baru')); $$('.gtab').forEach(t => t.classList.toggle('hidden', t.dataset.tab !== 'baru')); };
+}
+// ----- announcements (panel)
+function renderAnn() {
+  const anns = (S.state.announcements || []).slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  $('#annList').innerHTML = anns.length ? anns.map(a => `<div class="row small" style="border-bottom:1px solid var(--line);padding:4px 0"><b>${esc(a.title || 'Pengumuman')}</b><span class="muted">${esc(a.publishedAt.slice(0, 10))}</span><span class="grow" style="white-space:pre-wrap">${esc(a.text.slice(0, 120))}${a.text.length > 120 ? '…' : ''}</span><button class="btn sm ghost" data-delann="${esc(a.id)}" type="button">Hapus</button></div>`).join('') : '<p class="muted small">Belum ada pengumuman.</p>';
+  $$('[data-delann]').forEach(b => b.onclick = async () => { if (!confirm('Hapus pengumuman ini?')) return; try { await api('/announcements/' + b.dataset.delann, {method:'DELETE'}); load(); } catch (e) { toast(e.message, true); } });
+}
+$('#formAnn').onsubmit = async e => { e.preventDefault(); try { await api('/announcements', {method:'POST', body:{title: $('#annTitle').value, text: $('#annText').value}}); $('#annTitle').value = ''; $('#annText').value = ''; toast('Pengumuman terbit'); load(); } catch (err) { toast(err.message, true); } };
 
 // delegated clicks for report cards (team, mine, drawer)
 document.addEventListener('click', e => {

@@ -1,0 +1,39 @@
+"""Pembaruan aplikasi yang ditampilkan sekali ke pengguna setelah masuk ("Yang baru").
+
+Setiap perubahan fitur WAJIB ditambah di sini, di urutan paling bawah, dengan id berikutnya.
+- id    : angka naik; pengguna melihat entri dengan id di atas yang terakhir ia tandai sudah dibaca (member.changelogSeen).
+- kinds : kosong = semua; isi dengan 'member' / 'leader' / 'manager' untuk perubahan yang hanya menyangkut peran tertentu.
+- items : kalimat pendek dari sudut pengguna: apa yang berubah dan apa yang perlu ia lakukan.
+"""
+
+CHANGELOG = [
+    {"id": 1, "date": "2026-12-03", "title": "Daily Tracker pindah ke sistem baru", "kinds": [],
+     "items": ["Alamat tetap dailytracker.crkgroup.app; semua laporan, kode activity, dan blocker lama ikut terbawa.",
+               "Bila PIN lama ditolak, minta Leader mereset PIN — PIN yang Anda ketik saat masuk berikutnya menjadi PIN baru.",
+               "Dashboard kini memperbarui diri secara langsung tanpa perlu refresh."]},
+    {"id": 2, "date": "2026-12-03", "title": "Kapasitas dan jam kerja di form laporan", "kinds": [],
+     "items": ["Ada 4 tombol beban hari ini (Longgar / Pas / Padat / Overload) dan kolom jam kerja — keduanya opsional.",
+               "Ini bukan penilaian kinerja; dipakai untuk mengatur pembagian beban tim di bagian Beban kerja."]},
+    {"id": 3, "date": "2026-12-03", "title": "Lihat laporan tim hari sebelumnya", "kinds": ["leader", "manager"],
+     "items": ["Di Laporan tim ada tombol Hari ini · H-1 · H-2 · H-3 (hari kerja) dan pemilih tanggal lain.",
+               "Klik '3 hari terakhir' pada nama anggota untuk melihat rencana besok vs realisasi (✓/⚠)."]},
+    {"id": 4, "date": "2026-12-03", "title": "Beban kerja mingguan", "kinds": [],
+     "items": ["Skor 0–100 per minggu dari kapasitas yang Anda isi, jam kerja, Delay/Blocked, jam kirim, dan rencana yang terbawa.",
+               "Anggota melihat skornya sendiri; Leader/Manager melihat heatmap tim dan daftar yang perlu perhatian."]},
+    {"id": 5, "date": "2026-12-03", "title": "Reset penilaian", "kinds": ["leader", "manager"],
+     "items": ["Panel → Reset penilaian: peringkat & kedisiplinan dihitung mulai tanggal yang dipilih; data uji coba bisa dihapus (backup otomatis)."]},
+    {"id": 6, "date": "2026-12-03", "title": "WLA untuk HR (Task Individu per Function)", "kinds": [],
+     "items": ["Bagian 'WLA HR': isi Process → Activities (deliverable, frekuensi, menit, periode). FTE terhitung otomatis.",
+               "Klik 'Saran dari laporan harian' untuk menambahkan activity yang sering Anda laporkan, lalu Simpan → Kirim ke Leader.",
+               "Leader mereview dan mengunduh form Excel per orang atau ZIP semua untuk HR."]},
+    {"id": 7, "date": "2026-12-03", "title": "Pemberitahuan pembaruan dan Panduan", "kinds": [],
+     "items": ["Setiap ada perubahan fitur, ringkasannya muncul sekali setelah Anda masuk; bisa dibaca lagi di Panduan → Yang baru.",
+               "Panduan pengisian ada di menu Panduan: langkah mengisi laporan, aturan, dan tanya jawab.",
+               "Leader/Manager bisa menulis pengumuman dari Panel; pengumuman muncul sekali di awal setelah masuk."]},
+]
+
+LATEST = max(c["id"] for c in CHANGELOG)
+
+
+def for_kind(kind):
+    return [c for c in reversed(CHANGELOG) if not c["kinds"] or kind in c["kinds"]]

@@ -14,6 +14,7 @@ Menggantikan versi Emergent di `dailytracker.crkgroup.app` dengan data yang sama
 - **Baru**: **Reset penilaian** — tanggal mulai hitung peringkat, opsi hapus data uji coba (backup otomatis).
 - Email (Resend/SMTP): pengingat 20.00, rekap Leader 21.15, pengingat pagi 08.00 (Senin menagih Jumat), rekap mingguan Senin 08.30; sekali per slot per hari. Backup JSON mingguan (simpan 8) + unduh/impor dari panel.
 - **Baru**: **WLA untuk HR** — setiap anggota mengisi inventaris tugas (Process → Activities, deliverable, frekuensi, menit, periode) dengan saran dari laporan harian; FTE dihitung otomatis (264 hari × 480 menit − allowance 10%; Underload < 1,00 · Normal 1,00–1,28 · Overload > 1,28, parameter bisa diubah); kirim ke Leader → review; ekspor ke form HR **Task Individu per Function** (.xlsx per orang, ZIP semua + rekap).
+- **Baru**: **Yang baru & pengumuman** — daftar pembaruan di `backend/changelog.py` (tambah entri setiap ada perubahan fitur) muncul sekali setelah anggota masuk, bisa dibaca lagi di Panduan → Yang baru; Leader/Manager menulis pengumuman dari Panel. **Panduan** interaktif (Mulai dengan demo animasi, Aturan, Per peran, Tanya jawab).
 - Realtime lewat SSE (`/api/events`), bukan polling. Header keamanan (CSP, HSTS, nosniff). Mode "lihat saja" tidak membocorkan isi laporan.
 
 ## Jalankan lokal
