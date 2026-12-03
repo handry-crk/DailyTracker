@@ -34,6 +34,9 @@ CHANGELOG = [
     {"id": 8, "date": "2026-12-03", "title": "Panduan pengisian WLA", "kinds": [],
      "items": ["Panduan → tab WLA HR: arti tiap kolom (Category, Sub Category, Process Description, Activities, Deliverable, Frek, Time, Periode), parameter periode, contoh, cara hitung FTE, dan kesalahan yang sering terjadi.",
                "Tombol 'Cara mengisi' di bagian WLA HR membuka panduan ini. Deadline HR tampil di bagian WLA."]},
+    {"id": 9, "date": "2026-12-03", "title": "Navigasi per bagian", "kinds": [],
+     "items": ["Dashboard kini menampilkan satu bagian saja; pindah bagian lewat tombol di atas (Isi laporan, Hari ini, Tim, Peringkat, Panduan, dst.), bukan dengan scroll.",
+               "Bagian terakhir yang dibuka diingat saat Anda masuk lagi."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

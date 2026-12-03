@@ -30,14 +30,16 @@ h2{font-size:1.1rem;font-weight:800}
 /* nav */
 .nav{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 -14px 14px;padding:8px 14px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .nav::-webkit-scrollbar{display:none}
-.nav a{white-space:nowrap;text-decoration:none;color:var(--ink);font-size:.82rem;font-weight:700;padding:7px 12px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
-.nav a.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.nav button{white-space:nowrap;color:var(--ink);font-size:.82rem;font-weight:700;padding:8px 13px;border-radius:999px;background:var(--soft);border:1px solid var(--line);cursor:pointer;min-height:38px}
+.nav button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.sections>.sec{animation:sec-in .25s ease}
+@keyframes sec-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* cards */
 .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 14px;box-shadow:var(--shadow)}
 .card>h2{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .card>h2 .sub,.drawer h2 .sub{font-weight:500;font-size:.8rem;color:var(--muted);margin-left:6px}
 .sections{display:flex;flex-direction:column}
-.sec{order:50}
+.sections>.sec{order:50}.sections>.sec.off{display:none!important}
 .role-member #sec-welcome{order:1}.role-member #sec-form{order:2}.role-member #sec-blockers{order:3}.role-member #sec-status{order:4}.role-member #sec-mine{order:5}.role-member #sec-team{order:6}.role-member #sec-grid{order:7}.role-member #sec-trends{order:8}.role-member #sec-ranking{order:9}.role-member #sec-workload{order:10}.role-member #sec-wla{order:11}.role-member #sec-guide{order:12}
 .role-lead #sec-status{order:1}.role-lead #sec-blockers{order:2}.role-lead #sec-form{order:3}.role-lead #sec-team{order:4}.role-lead #sec-mine{order:5}.role-lead #sec-grid{order:6}.role-lead #sec-trends{order:7}.role-lead #sec-ranking{order:8}.role-lead #sec-workload{order:9}.role-lead #sec-wla{order:10}.role-lead #sec-guide{order:11}.role-lead #sec-panel{order:12}
 /* buttons */
@@ -151,7 +153,7 @@ summary{cursor:pointer;font-weight:700}
 .tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .steps{display:grid;gap:8px;margin-top:8px}
 .steps div{display:flex;gap:10px;align-items:flex-start}
-.steps b{background:var(--brand);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:.8rem}
+.steps>div>b{background:var(--brand);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:.8rem}
 .welcome{background:linear-gradient(135deg,#fff,var(--tint));border-color:var(--brand)}
 /* desktop */
 @media(min-width:720px){

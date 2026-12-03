@@ -106,17 +106,32 @@ function render() {
   const mineToday = st.reports.find(r => r.memberId === a.id && r.date === st.today);
   const recent = mustReport() && !st.grid.rows.some(r => r.memberId === a.id && r.cells.includes('filled'));
   show('sec-welcome', recent && !localStorage.getItem('dt_welcome_' + a.id));
-  renderNav(); renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
+  renderNav();
+  if (!S.section) S.section = localStorage.getItem('dt_section_' + (a.id || a.kind)) || '';
+  showSection(S.section || (priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status'));
+  renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
   renderWla(); renderNews(); if (priv()) renderAnn();
-  $('#fab').classList.toggle('hidden', !(mustReport() && !mineToday && !S.editing) || window.innerWidth >= 720);
 }
+const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
+const available = id => !$('#' + id).classList.contains('hidden');
 function renderNav() {
-  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
-  $('#nav').innerHTML = items.filter(([id]) => !$('#' + id).classList.contains('hidden')).map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join('');
+  $('#nav').innerHTML = NAV_ITEMS.filter(([id]) => available(id)).map(([id, t]) => `<button type="button" data-id="${id}" class="${id === S.section ? 'on' : ''}">${t}</button>`).join('');
+  $$('#nav button').forEach(b => b.onclick = () => showSection(b.dataset.id, true));
 }
-$('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); renderNav(); };
+// one section at a time: switch only via the header nav (no scroll-spy)
+function showSection(id, scrollTop) {
+  if (!available(id)) id = (priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status');
+  S.section = id; localStorage.setItem('dt_section_' + (A().id || A().kind), id);
+  $$('.sections > .sec').forEach(el => el.classList.toggle('off', el.id !== id && !(id === 'sec-form' && el.id === 'sec-welcome')));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+  if (scrollTop) window.scrollTo({top: 0, behavior: 'smooth'});
+  if (id === 'sec-guide') { const on = $('#guideTabs button.on'); if (on && on.dataset.tab === 'mulai') animateSteps(); }
+  updateFab();
+}
+function updateFab() { const st = S.state; if (!st) return; const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today); $('#fab').classList.toggle('hidden', !(mustReport() && !filled && !S.editing && S.section !== 'sec-form' && window.innerWidth < 720)); }
+$('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); };
 
 // ----- form
 function renderForm() {
@@ -163,8 +178,8 @@ $('#formReport').onsubmit = async e => {
   } catch (err) { showErr($('#fErr'), err.message); } finally { $('#fSubmit').disabled = false; }
 };
 $('#fCancel').onclick = () => { S.editing = null; delete $('#formReport').dataset.dirty; $('#formReport').reset(); setCap(null); render(); };
-function startEdit(r) { S.editing = {date: r.date}; delete $('#formReport').dataset.dirty; renderForm(); fillForm(r); $('#sec-form').scrollIntoView({behavior:'smooth'}); }
-$('#fab').onclick = () => $('#sec-form').scrollIntoView({behavior:'smooth'});
+function startEdit(r) { S.editing = {date: r.date}; delete $('#formReport').dataset.dirty; showSection('sec-form', true); renderForm(); fillForm(r); }
+$('#fab').onclick = () => showSection('sec-form', true);
 
 // ----- status
 function renderStatus() {
@@ -381,7 +396,7 @@ async function renderWlaSummary() {
   <div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Proses / aktivitas</th><th>Menit/tahun</th><th>Jam/hari</th><th>FTE</th><th>Status</th><th></th></tr>${sm.rows.map(r => `<tr class="${r.memberId === W.memberId ? 'me' : ''}"><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td>${r.processes} / ${r.tasks}</td><td>${fmtN(r.annualMinutes)}</td><td>${r.hoursPerDay || '–'}</td><td>${r.tasks ? `<span class="fte ${r.label}">${r.fte} · ${r.label}</span>` : '<span class="pill g">Belum diisi</span>'}</td><td class="small">${{empty:'—', draft:'Draft', submitted:'Dikirim', reviewed:'Direview'}[r.status] || r.status}<div class="tiny muted">${(r.updatedAt || '').slice(0, 10)}</div></td><td><button class="btn sm ghost" data-wla-open="${esc(r.memberId)}" type="button">Buka</button></td></tr>`).join('')}</table></div>`;
   $('#wlaZip').onclick = () => download('/api/wla/export');
   $('#wlaParams').onclick = async () => { const v = prompt('Parameter WLA (hari/tahun, menit/hari, allowance %, batas underload, batas overload, deadline YYYY-MM-DD):', `${p.daysPerYear},${p.minutesPerDay},${p.allowancePct},${p.thUnder},${p.thOver},${p.deadline || '2026-12-01'}`); if (!v) return; const parts = v.split(',').map(x => x.trim()); const [d, m, a, u, o] = parts.slice(0, 5).map(x => parseFloat(x)); try { await api('/settings', {method:'PUT', body:{wla:{daysPerYear:d, minutesPerDay:m, allowancePct:a, thUnder:u, thOver:o, deadline: parts[5] || ''}}}); toast('Parameter tersimpan'); renderWla(); } catch (e) { toast(e.message, true); } };
-  $$('[data-wla-open]').forEach(b => b.onclick = async () => { if (W.dirty && !confirm('Perubahan belum disimpan akan hilang. Lanjut?')) return; W.memberId = b.dataset.wlaOpen; W.dirty = false; await loadWlaEditor(W.memberId); $('#wlaEditor').scrollIntoView({behavior:'smooth'}); });
+  $$('[data-wla-open]').forEach(b => b.onclick = async () => { if (W.dirty && !confirm('Perubahan belum disimpan akan hilang. Lanjut?')) return; W.memberId = b.dataset.wlaOpen; W.dirty = false; await loadWlaEditor(W.memberId); $('#wlaEditor').scrollIntoView({behavior:'smooth', block:'start'}); });
 }
 async function loadWlaEditor(mid) {
   try { W.doc = await api(priv() && mid !== A().id ? `/wla/members/${mid}` : '/wla/me'); } catch (e) { $('#wlaEditor').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
@@ -427,9 +442,8 @@ function actHtml(a, ro) { const r = ro ? 'readonly' : ''; return `<div class="wl
 $$('#guideTabs button').forEach(b => b.onclick = () => { $$('#guideTabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.gtab').forEach(t => t.classList.toggle('hidden', t.dataset.tab !== b.dataset.tab)); if (b.dataset.tab === 'mulai') animateSteps(); if (b.dataset.tab === 'wla') animateWg(); });
 function animateWg() { $$('.wg-step').forEach((el, i) => { el.classList.remove('in'); setTimeout(() => el.classList.add('in'), 100 + i * 140); }); }
 function openGuideTab(tab) { $$('#guideTabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); $$('.gtab').forEach(t => t.classList.toggle('hidden', t.dataset.tab !== tab)); if (tab === 'wla') animateWg(); if (tab === 'mulai') animateSteps(); }
-$('#wlaHelp').onclick = () => openGuideTab('wla');
+$('#wlaHelp').onclick = e => { e.preventDefault(); showSection('sec-guide', true); openGuideTab('wla'); };
 function animateSteps() { const li = $$('.steps-anim li'); li.forEach((el, i) => { el.classList.remove('in'); setTimeout(() => el.classList.add('in'), 120 + i * 160); }); }
-new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting) { animateSteps(); } }); }, {threshold: .25}).observe($('#sec-guide'));
 // highlight the step matching the demo phase (12 s loop)
 setInterval(() => { const li = $$('.steps-anim li'); if (!li.length || $('#sec-guide').classList.contains('hidden')) return; const t = (((document.timeline && document.timeline.currentTime) || performance.now()) / 1000) % 12; const idx = t < 1 ? 0 : t < 4 ? 1 : t < 5 ? 2 : t < 6.6 ? 3 : t < 10.5 ? 4 : -1; li.forEach((el, i) => el.classList.toggle('now', i === idx)); }, 400);
 
@@ -451,7 +465,7 @@ function renderNews() {
   $('#news').innerHTML = html;
   const seen = async () => { $('#news').innerHTML = ''; try { await api('/auth/changelog-seen', {method:'POST', body:{id: Math.max(0, ...fresh.map(c => c.id)), announceAt: freshAnn.map(a => a.publishedAt).sort().pop() || null}}); S.state.changelogSeen = Math.max(S.state.changelogSeen || 0, ...fresh.map(c => c.id)); } catch (e) {} };
   $('#newsOk').onclick = seen;
-  $('#newsAllLink').onclick = () => { seen(); $$('#guideTabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'baru')); $$('.gtab').forEach(t => t.classList.toggle('hidden', t.dataset.tab !== 'baru')); };
+  $('#newsAllLink').onclick = e => { e.preventDefault(); seen(); showSection('sec-guide', true); openGuideTab('baru'); };
 }
 // ----- announcements (panel)
 function renderAnn() {
@@ -466,11 +480,9 @@ document.addEventListener('click', e => {
   const ed = e.target.closest('[data-edit]'); if (ed) { const r = (S.state.reports.concat(S.mine || [])).find(x => x.id === ed.dataset.edit); if (r) startEdit(r); return; }
   const w = e.target.closest('[data-window]'); if (w) openWindow(w.dataset.window);
 });
-// nav highlight + resize
-const io = new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting) $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.id === x.target.id)); }); }, {rootMargin:'-40% 0px -55% 0px'});
-$$('.sec').forEach(s => io.observe(s));
-window.addEventListener('resize', () => { if (S.state) { renderTrends(); $('#fab').classList.toggle('hidden', window.innerWidth >= 720 || !mustReport() || S.state.reports.some(r => r.memberId === A().id && r.date === S.state.today)); } });
-new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting && mustReport()) $('#fab').classList.add('hidden'); else if (S.state && window.innerWidth < 720 && mustReport() && !S.state.reports.some(r => r.memberId === A().id && r.date === S.state.today)) $('#fab').classList.remove('hidden'); }); }).observe($('#sec-form'));
+// resize + in-page section links
+window.addEventListener('resize', () => { if (S.state) { renderTrends(); updateFab(); } });
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#sec-"]'); if (a) { e.preventDefault(); showSection(a.getAttribute('href').slice(1), true); } });
 
 boot().catch(e => { toast('Gagal memuat: ' + e.message, true); showLogin(); });
 })();
