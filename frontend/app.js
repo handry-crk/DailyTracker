@@ -275,7 +275,7 @@ function renderStatus() {
   $('#statusLine').textContent = s.total ? `${pct}% tim sudah melapor hari ini${st.now >= st.settings.deadline ? ' — batas waktu sudah lewat' : ' — batas ' + st.settings.deadline.replace(':', '.') + ' WIB'}.` : 'Belum ada anggota wajib lapor.';
 }
 
-function ago(ts) { if (!ts) return 'belum pernah'; const d = Math.round((Date.now() - new Date(ts)) / 864e5); if (d <= 0) return 'hari ini'; if (d === 1) return 'kemarin'; return d + ' hari lalu'; }
+function ago(ts) { if (!ts) return 'belum pernah (sistem baru)'; const d = Math.round((Date.now() - new Date(ts)) / 864e5); if (d <= 0) return 'hari ini'; if (d === 1) return 'kemarin'; return d + ' hari lalu'; }
 function renderAttention() {
   const el = $('#attention'); const att = S.state.attention;
   if (!priv() || !att) { el.classList.add('hidden'); return; }
@@ -436,24 +436,39 @@ function renderPanel() {
   const names = Object.fromEntries(st.team.map(m => [m.id, m.name]));
   $('#leaveList').innerHTML = (st.leaves || []).filter(l => l.to >= addDays(st.today, -30)).sort((a, b) => b.from.localeCompare(a.from)).map(l => `<div class="row small" style="border-bottom:1px solid var(--line);padding:4px 0"><b>${esc(names[l.memberId] || l.memberId)}</b> ${esc(l.type)} ${fmtID(l.from, true)}${l.to !== l.from ? ' – ' + fmtID(l.to, true) : ''} ${l.note ? '<span class="muted">· ' + esc(l.note) + '</span>' : ''}<button class="btn sm ghost" data-delleave="${l.id}" type="button" style="margin-left:auto">Hapus</button></div>`).join('') || '<p class="muted small">Tidak ada cuti/izin 30 hari terakhir.</p>';
   $$('[data-delleave]').forEach(b => b.onclick = async () => { if (!confirm('Hapus entri cuti ini?')) return; try { await api('/leaves/' + b.dataset.delleave, {method:'DELETE'}); load(); } catch (e) { toast(e.message, true); } });
-  // members
-  const team = st.team.slice().sort((a, b) => (a.active === b.active ? a.name.localeCompare(b.name) : a.active ? -1 : 1));
-  $('#memberCount').textContent = `${team.filter(m => m.active).length} aktif`;
-  $('#memberList').innerHTML = team.map(m => `<div class="member" data-mid="${esc(m.id)}" style="${m.active ? '' : 'opacity:.6'}">
-    <div class="grid2"><input type="text" value="${esc(m.name)}" data-f="name" placeholder="Nama"><select data-f="role">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-    <div class="grid2"><input type="email" value="${esc(m.email || '')}" data-f="email" placeholder="Email"><input type="text" value="${esc(m.phone || '')}" data-f="phone" placeholder="No. WhatsApp (opsional)"></div>
-    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${(st.pushCounts || {})[m.id] ? '<span class="st pill ontrack">🔔 pengingat HP</span>' : '<span class="st pill g">🔕 belum aktif</span>'}<span class="st tiny muted">· terakhir buka ${ago(m.lastSeenAt || m.lastLoginAt)}</span>${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
-    <span style="margin-left:auto" class="row"><button class="btn sm" data-act="save" type="button">Simpan</button><button class="btn sm ghost" data-act="must" type="button">${m.mustReport ? 'Pantau saja' : 'Wajib lapor'}</button><button class="btn sm ghost" data-act="active" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" data-act="pin" type="button">Reset PIN</button></span></div></div>`).join('');
-  $$('.member [data-act]').forEach(b => b.onclick = async () => {
-    const box = b.closest('.member'), mid = box.dataset.mid, m = st.team.find(x => x.id === mid), act = b.dataset.act; let body = {};
-    if (act === 'save') { body = {}; $$('[data-f]', box).forEach(i => body[i.dataset.f] = i.value); }
-    if (act === 'must') body = {mustReport: !m.mustReport};
-    if (act === 'active') { if (!confirm(`${m.active ? 'Nonaktifkan' : 'Aktifkan'} ${m.name}?`)) return; body = {active: !m.active}; }
-    if (act === 'pin') { if (!confirm(`Reset PIN ${m.name}? PIN yang diketik saat masuk berikutnya menjadi PIN baru.`)) return; body = {resetPin: true}; }
-    try { await api('/members/' + mid, {method:'PUT', body}); toast('Tersimpan'); load(); } catch (e) { toast(e.message, true); }
-  });
-  $('#reminderLogs').innerHTML = '<div class="small b">Log pengingat 7 hari</div>' + ((st.reminderLogs || []).map(l => `<div class="log">${esc(l.date)} · ${esc(l.slot)} · ${l.count} email${l.manual ? ' (manual)' : ''}</div>`).join('') || '<div class="log">belum ada</div>');
-  $('#auditLogs').innerHTML = '<div class="small b">Riwayat perubahan</div>' + ((st.auditLogs || []).map(l => `<div class="log">${esc((l.at || '').slice(0, 16).replace('T', ' '))} · ${esc(l.actor)} · ${esc(l.action)}: ${esc(l.detail)}</div>`).join('') || '<div class="log">belum ada</div>');
+  renderMemberTable();
+  $('#reminderLogs').innerHTML = ((st.reminderLogs || []).map(l => `<div class="log">${esc(l.date)} · ${esc(l.slot)} · ${l.count} email${l.manual ? ' (manual)' : ''}</div>`).join('') || '<div class="log">belum ada</div>');
+  $('#auditLogs').innerHTML = ((st.auditLogs || []).map(l => `<div class="log">${esc((l.at || '').slice(0, 16).replace('T', ' '))} · ${esc(l.actor)} · ${esc(l.action)}: ${esc(l.detail)}</div>`).join('') || '<div class="log">belum ada</div>');
+}
+// panel tabs
+$$('#panelTabs button').forEach(b => b.onclick = () => { $$('#panelTabs button').forEach(x => x.classList.toggle('on', x === b)); $$('.ptab').forEach(t => t.classList.toggle('hidden', t.dataset.ptab !== b.dataset.ptab)); localStorage.setItem('dt_ptab', b.dataset.ptab); });
+(() => { const t = localStorage.getItem('dt_ptab'); if (t) { const b = $(`#panelTabs button[data-ptab=${t}]`); if (b) b.click(); } })();
+// member table + edit drawer
+function renderMemberTable() {
+  const st = S.state, q = ($('#memberSearch').value || '').toLowerCase(), showInactive = $('#memberInactive').checked;
+  let team = st.team.filter(m => (showInactive || m.active) && (!q || m.name.toLowerCase().includes(q) || m.role.toLowerCase().includes(q)));
+  team.sort((a, b) => (a.active === b.active ? a.name.localeCompare(b.name) : a.active ? -1 : 1));
+  $('#memberCount').textContent = `${st.team.filter(m => m.active).length} aktif · ${st.team.filter(m => !m.active).length} nonaktif`;
+  const kindPill = m => m.kind === 'leader' ? '<span class="pill red">Leader</span>' : m.kind === 'manager' ? '<span class="pill red">Manager</span>' : '<span class="pill g">Anggota</span>';
+  $('#memberTable').innerHTML = `<tr><th>Nama</th><th>Fungsi</th><th>Peran</th><th>Lapor</th><th>PIN</th><th>Pengingat HP</th><th>Terakhir aktif</th></tr>` + team.map(m => `<tr class="mrow ${m.active ? '' : 'inactive'}" data-mid="${esc(m.id)}"><td><b>${esc(m.name)}</b>${m.active ? '' : ' <span class="pill blocked">Nonaktif</span>'}<div class="tiny muted">${esc(m.email || '')}</div></td><td class="small">${esc(m.role)}</td><td>${kindPill(m)}</td><td class="small">${m.mustReport ? 'Wajib' : 'Pantau'}</td><td class="small">${m.needsPin ? '<span class="pill delay">belum dibuat</span>' : 'ok'}</td><td>${(st.pushCounts || {})[m.id] ? '🔔 aktif' : '<span class="muted">🔕 belum</span>'}</td><td class="small">${ago(m.lastSeenAt || m.lastLoginAt)}</td></tr>`).join('');
+  $$('#memberTable tr.mrow').forEach(tr => tr.onclick = () => openMemberDrawer(tr.dataset.mid));
+}
+$('#memberSearch').oninput = renderMemberTable; $('#memberInactive').onchange = renderMemberTable;
+function openMemberDrawer(mid) {
+  const st = S.state, m = st.team.find(x => x.id === mid); if (!m) return;
+  openDrawer(`<div class="row spread"><h2>${esc(m.name)} <span class="sub">${esc(m.role)}</span></h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div>
+    <div class="mdrawer"><div class="grid2"><label class="f">Nama<input id="mdName" type="text" value="${esc(m.name)}"></label><label class="f">Job function<select id="mdRole">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label><label class="f">Email<input id="mdEmail" type="email" value="${esc(m.email || '')}"></label><label class="f">No. WhatsApp<span class="h">opsional, catatan saja</span><input id="mdPhone" type="text" value="${esc(m.phone || '')}"></label></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="mdSave" type="button">Simpan</button></div>
+    <h3 class="small b" style="margin-top:18px">Status</h3>
+    <div class="chips" style="margin-top:6px"><span class="chip">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'} (dari job function)</span><span class="chip">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span><span class="chip">${m.active ? 'Aktif' : 'Nonaktif'}</span><span class="chip">${m.needsPin ? 'PIN belum dibuat' : 'PIN ada'}</span><span class="chip">${(st.pushCounts || {})[m.id] ? '🔔 pengingat HP aktif' : '🔕 pengingat HP belum aktif'}</span><span class="chip">Terakhir aktif: ${ago(m.lastSeenAt || m.lastLoginAt)}</span><span class="chip">Bergabung ${esc((m.createdAt || '').slice(0, 10))}</span></div>
+    <div class="row" style="margin-top:12px"><button class="btn sm ghost" id="mdMust" type="button">${m.mustReport ? 'Jadikan pantau saja' : 'Jadikan wajib lapor'}</button><button class="btn sm ghost" id="mdActive" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" id="mdPin" type="button">Reset PIN</button><button class="btn sm ghost" id="mdWindow" type="button">Lihat 3 hari terakhir</button></div>
+    <p class="tiny muted" style="margin-top:10px">Reset PIN: PIN yang diketik anggota saat masuk berikutnya menjadi PIN barunya. Nonaktif: tidak bisa masuk, tidak dihitung, data tetap tersimpan.</p></div>`);
+  const act = async body => { try { await api('/members/' + mid, {method:'PUT', body}); toast('Tersimpan'); closeDrawer(); load(); } catch (e) { toast(e.message, true); } };
+  $('#mdSave').onclick = () => act({name: $('#mdName').value, role: $('#mdRole').value, email: $('#mdEmail').value, phone: $('#mdPhone').value});
+  $('#mdMust').onclick = () => act({mustReport: !m.mustReport});
+  $('#mdActive').onclick = () => { if (confirm(`${m.active ? 'Nonaktifkan' : 'Aktifkan'} ${m.name}?`)) act({active: !m.active}); };
+  $('#mdPin').onclick = () => { if (confirm(`Reset PIN ${m.name}?`)) act({resetPin: true}); };
+  $('#mdWindow').onclick = () => { closeDrawer(); openWindow(mid); };
 }
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');

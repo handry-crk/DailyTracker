@@ -273,3 +273,12 @@ summary{cursor:pointer;font-weight:700}
 .pushcard .ico{font-size:1.3rem}
 .pushcard .grow{min-width:180px}
 .pushcard .tiny{display:block;color:var(--muted);margin-top:2px}
+
+/* panel tabs */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pcard{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
+.pcard h3{font-size:.92rem;margin:0 0 8px;color:var(--brand-deep)}
+.pcard label.f:first-of-type{margin-top:4px}
+#memberTable tr.mrow{cursor:pointer}#memberTable tr.mrow:hover td{background:var(--soft)}#memberTable tr.inactive td{opacity:.55}
+.mdrawer .grid2{margin-top:6px}
+@media(max-width:719px){.pgrid{grid-template-columns:1fr}}

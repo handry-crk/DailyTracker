@@ -273,92 +273,118 @@
 
       <section class="sec card hidden" id="sec-panel">
         <h2>Panel Leader &amp; Manager</h2>
-        <div class="panel-grid">
-          <div>
-            <h3 class="small b">Jadwal &amp; pengaturan</h3>
-            <form id="formSettings">
-              <div class="grid2">
-                <label class="f">Batas isi<input id="sDeadline" type="time"></label>
-                <label class="f">Pengingat sebelum batas<span class="h">kosongkan = mati</span><input id="sPre" type="time"></label>
-                <label class="f">Rekap harian ke Leader<input id="sAdmin" type="time"></label>
-                <label class="f">Pengingat pagi ke anggota<input id="sTeam" type="time"></label>
-                <label class="f">Rekap mingguan: hari<select id="sWeekDay"><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option><option value="6">Sabtu</option><option value="7">Minggu</option></select></label>
-                <label class="f">Rekap mingguan: jam<input id="sWeekTime" type="time"></label>
+        <div class="tabs guide-tabs" id="panelTabs"><button class="on" data-ptab="anggota" type="button">Anggota</button><button data-ptab="jadwal" type="button">Jadwal &amp; pengingat</button><button data-ptab="pesan" type="button">Pesan &amp; kirim</button><button data-ptab="penilaian" type="button">Penilaian</button><button data-ptab="cuti" type="button">Cuti</button><button data-ptab="data" type="button">Data &amp; log</button></div>
+
+        <!-- ANGGOTA -->
+        <div class="ptab" data-ptab="anggota">
+          <div class="row spread" style="margin-bottom:8px"><div class="small muted" id="memberCount"></div><div class="row"><input id="memberSearch" type="text" placeholder="Cari nama / fungsi…" style="margin:0;width:220px;min-height:38px;padding:6px 10px;font-size:.9rem"><label class="small"><input id="memberInactive" type="checkbox"> tampilkan nonaktif</label></div></div>
+          <div class="scroll"><table class="tbl" id="memberTable"></table></div>
+          <p class="tiny muted" style="margin-top:8px">Klik baris untuk mengubah nama, fungsi, email, wajib lapor, aktif/nonaktif, atau mereset PIN.</p>
+        </div>
+
+        <!-- JADWAL -->
+        <div class="ptab hidden" data-ptab="jadwal">
+          <form id="formSettings">
+            <div class="pgrid">
+              <div class="pcard"><h3>Jam pengingat harian</h3>
+                <div class="grid2">
+                  <label class="f">Batas isi laporan<input id="sDeadline" type="time"></label>
+                  <label class="f">Pengingat sebelum batas<span class="h">ke yang belum mengisi · kosongkan = mati</span><input id="sPre" type="time"></label>
+                  <label class="f">Rekap harian ke Leader<input id="sAdmin" type="time"></label>
+                  <label class="f">Pengingat pagi<span class="h">ke yang terlewat kemarin</span><input id="sTeam" type="time"></label>
+                </div>
+                <div class="lbl small b" style="margin-top:10px">Hari kerja</div>
+                <div class="chips" id="sWorkDays"></div>
               </div>
-              <div class="lbl small b" style="margin-top:10px">Hari kerja</div>
-              <div class="chips" id="sWorkDays"></div>
-              <label class="f">Email admin (tembusan semua rekap)<input id="sAdminEmail" type="email"></label>
-              <label class="f">Program (satu per baris)<textarea id="sPrograms" style="min-height:60px"></textarea></label>
-              <div class="lbl small b" style="margin-top:10px">Peringatan ke Leader &amp; Manager (perlu perhatian)</div>
-              <div class="grid3">
-                <label class="f">Jam kirim<span class="h">hari kerja, sekali sehari</span><input id="alTime" type="time"></label>
-                <label class="f">Pengisian rendah<span class="h">% terisi di bawah ini</span><input id="alLow" type="number" min="1" max="100"></label>
-                <label class="f">Berturut tidak lapor<span class="h">hari kerja</span><input id="alStreak" type="number" min="1" max="30"></label>
-                <label class="f">Tidak buka app<span class="h">≥ hari</span><input id="alInactive" type="number" min="1" max="90"></label>
+              <div class="pcard"><h3>Rekap mingguan &amp; peringatan</h3>
+                <div class="grid2">
+                  <label class="f">Rekap mingguan: hari<select id="sWeekDay"><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option><option value="6">Sabtu</option><option value="7">Minggu</option></select></label>
+                  <label class="f">Rekap mingguan: jam<input id="sWeekTime" type="time"></label>
+                  <label class="f">Peringatan "perlu perhatian": jam<span class="h">ke Leader &amp; Manager, hari kerja</span><input id="alTime" type="time"></label>
+                  <label class="f">Email admin<span class="h">tembusan semua rekap (bila email aktif)</span><input id="sAdminEmail" type="email"></label>
+                </div>
+                <div class="lbl small b" style="margin-top:10px">Ambang "perlu perhatian"</div>
+                <div class="grid3">
+                  <label class="f">% terisi di bawah<input id="alLow" type="number" min="1" max="100"></label>
+                  <label class="f">Berturut tidak lapor (hari)<input id="alStreak" type="number" min="1" max="30"></label>
+                  <label class="f">Tidak buka app (≥ hari)<input id="alInactive" type="number" min="1" max="90"></label>
+                </div>
               </div>
-              <div class="lbl small b" style="margin-top:10px">Penilaian adil (peringkat)</div>
-              <div class="grid3">
-                <label class="f">Min. hari dinilai<span class="h">di bawah ini = Pendatang baru</span><input id="fMinDays" type="number" min="1" max="60"></label>
-                <label class="f">Redaman k<span class="h">hari semu ke rata-rata tim</span><input id="fK" type="number" min="0" max="100" step="1"></label>
-                <label class="f">Redaman hilang setelah<span class="h">hari dinilai</span><input id="fFade" type="number" min="0" max="180"></label>
-                <label class="f">Bobot hari terakhir<span class="h">mis. 1.5</span><input id="fBoost" type="number" min="1" max="3" step="0.1"></label>
-                <label class="f">Jumlah hari terakhir<input id="fRecent" type="number" min="1" max="30"></label>
-                <label class="f">Hari pendaftaran<select id="fSkip"><option value="1">Tidak dihitung</option><option value="0">Dihitung</option></select></label>
+              <div class="pcard"><h3>Lainnya</h3>
+                <label class="f">Program<span class="h">pilihan di form laporan, satu per baris</span><textarea id="sPrograms" style="min-height:70px"></textarea></label>
+                <label class="f">PIN panel baru<span class="h">kosongkan bila tidak diubah</span><input id="sPanelPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
               </div>
-              <label class="f">PIN panel baru<span class="h">kosongkan bila tidak diubah</span><input id="sPanelPin" type="password" inputmode="numeric" maxlength="6"></label>
-              <div id="sErr" class="err hidden"></div>
-              <div class="row" style="margin-top:10px"><button class="btn" type="submit">Simpan pengaturan</button></div>
-            </form>
-            <h3 class="small b" style="margin-top:16px">Pesan siap tempel ke grup WhatsApp</h3>
-            <p class="small muted">Tanpa integrasi: pilih pesan, klik Salin, tempel ke grup. Pengingat HP (push) tetap terkirim otomatis ke yang sudah mengaktifkan.</p>
-            <div class="row" style="margin-top:6px"><button class="btn sm sec" data-wa="reminder" type="button">Pengingat 20.00</button><button class="btn sm sec" data-wa="recap" type="button">Rekap harian</button><button class="btn sm sec" data-wa="morning" type="button">Pengingat pagi</button><button class="btn sm sec" data-wa="weekly" type="button">Rekap mingguan</button><button class="btn sm sec" data-wa="attention" type="button">Perlu perhatian</button></div>
-            <textarea id="waText" class="hidden" style="min-height:140px;margin-top:8px;font-size:14px" readonly></textarea>
-            <div class="row hidden" id="waActions" style="margin-top:6px"><button class="btn sm" id="waCopy" type="button">Salin</button><a class="btn sm ghost" id="waOpen" href="#" target="_blank" rel="noopener">Buka WhatsApp</a></div>
-            <h3 class="small b" style="margin-top:16px">Kirim sekarang</h3>
-            <div class="row" style="margin-top:6px">
-              <button class="btn sm sec" data-job="pre" type="button">Pengingat sebelum batas</button>
-              <button class="btn sm sec" data-job="daily" type="button">Rekap ke Leader</button>
-              <button class="btn sm sec" data-job="morning" type="button">Pengingat ke anggota</button>
-              <button class="btn sm sec" data-job="weekly" type="button">Rekap mingguan</button>
-              <button class="btn sm sec" data-job="alert" type="button">Peringatan perlu perhatian</button>
-              <button class="btn sm sec" data-job="backup" type="button">Backup sekarang</button>
+              <div class="pcard"><h3>Penilaian adil (peringkat)</h3>
+                <p class="tiny muted" style="margin:0 0 4px">Skor = % terisi berbobot, diredam ke rata-rata tim selama hari-hari pertama; anggota di bawah minimum hari masuk blok Pendatang baru.</p>
+                <div class="grid3">
+                  <label class="f">Min. hari dinilai<input id="fMinDays" type="number" min="1" max="60"></label>
+                  <label class="f">Redaman k<input id="fK" type="number" min="0" max="100" step="1"></label>
+                  <label class="f">Redaman hilang setelah (hari)<input id="fFade" type="number" min="0" max="180"></label>
+                  <label class="f">Bobot hari terakhir<input id="fBoost" type="number" min="1" max="3" step="0.1"></label>
+                  <label class="f">Jumlah hari terakhir<input id="fRecent" type="number" min="1" max="30"></label>
+                  <label class="f">Hari pendaftaran<select id="fSkip"><option value="1">Tidak dihitung</option><option value="0">Dihitung</option></select></label>
+                </div>
+              </div>
             </div>
-            <h3 class="small b" style="margin-top:16px">Ekspor CSV</h3>
-            <form id="formExport" class="row" style="margin-top:6px">
-              <input id="xFrom" type="date" style="width:auto;margin:0"><input id="xTo" type="date" style="width:auto;margin:0">
-              <select id="xMember" style="width:auto;margin:0"><option value="">Semua anggota</option></select>
-              <button class="btn sm" type="submit">Unduh</button>
-            </form>
-            <h3 class="small b" style="margin-top:16px">Cuti / izin</h3>
-            <form id="formLeave" class="row" style="margin-top:6px">
-              <select id="lMember" style="width:auto;margin:0" required><option value="">Anggota…</option></select>
-              <input id="lFrom" type="date" style="width:auto;margin:0" required><input id="lTo" type="date" style="width:auto;margin:0">
-              <select id="lType" style="width:auto;margin:0"></select>
-              <input id="lNote" type="text" placeholder="catatan" style="width:auto;margin:0">
-              <button class="btn sm" type="submit">Tambah</button>
-            </form>
-            <div id="leaveList" style="margin-top:8px"></div>
-            <h3 class="small b" style="margin-top:16px">Pengumuman</h3>
-            <p class="small muted">Muncul sekali di awal setelah anggota masuk; tetap bisa dibaca di Panduan → Yang baru.</p>
-            <form id="formAnn"><input id="annTitle" type="text" placeholder="Judul singkat (opsional)"><textarea id="annText" style="min-height:60px" placeholder="Isi pengumuman…" required></textarea><div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Terbitkan</button></div></form>
-            <div id="annList" style="margin-top:8px"></div>
-            <h3 class="small b" style="margin-top:16px">Reset penilaian</h3>
-            <p class="small muted">Peringkat &amp; kedisiplinan dihitung mulai tanggal ini. Centang "hapus" untuk membuang laporan uji coba sebelum tanggal tersebut (backup dibuat otomatis).</p>
-            <form id="formReset" class="row">
-              <input id="rsDate" type="date" style="width:auto;margin:0" required>
-              <label class="small"><input id="rsDelete" type="checkbox"> hapus laporan sebelum tanggal</label>
-              <button class="btn sm danger" type="submit">Reset</button>
-            </form>
-            <p class="small" id="rsInfo"></p>
-            <details><summary>Data &amp; log</summary>
-              <div class="row" style="margin-top:8px"><a class="btn sm ghost" id="btnBackupDl" href="#">Unduh backup JSON</a><button class="btn sm ghost" id="btnImport" type="button">Impor backup JSON</button><input id="importFile" type="file" accept="application/json" class="hidden"><button class="btn sm ghost" id="btnSample" type="button">Isi data contoh</button></div>
-              <div id="reminderLogs" style="margin-top:8px"></div>
-              <div id="auditLogs" style="margin-top:8px"></div>
-            </details>
+            <div id="sErr" class="err hidden"></div>
+            <div class="row" style="margin-top:12px"><button class="btn" type="submit">Simpan pengaturan</button><span class="tiny muted">Berlaku untuk semua pengguna.</span></div>
+          </form>
+        </div>
+
+        <!-- PESAN & KIRIM -->
+        <div class="ptab hidden" data-ptab="pesan">
+          <div class="pgrid">
+            <div class="pcard"><h3>Pesan siap tempel ke grup WhatsApp</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Pilih pesan → Salin → tempel ke grup. Pengingat HP (push) tetap terkirim otomatis ke yang sudah mengaktifkan.</p>
+              <div class="row"><button class="btn sm sec" data-wa="reminder" type="button">Pengingat 20.00</button><button class="btn sm sec" data-wa="recap" type="button">Rekap harian</button><button class="btn sm sec" data-wa="morning" type="button">Pengingat pagi</button><button class="btn sm sec" data-wa="weekly" type="button">Rekap mingguan</button><button class="btn sm sec" data-wa="attention" type="button">Perlu perhatian</button></div>
+              <textarea id="waText" class="hidden" style="min-height:160px;margin-top:8px;font-size:14px" readonly></textarea>
+              <div class="row hidden" id="waActions" style="margin-top:6px"><button class="btn sm" id="waCopy" type="button">Salin</button><a class="btn sm ghost" id="waOpen" href="#" target="_blank" rel="noopener">Buka WhatsApp</a></div>
+            </div>
+            <div class="pcard"><h3>Kirim notifikasi sekarang</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Memaksa kirim di luar jadwal (push HP + email bila aktif). Tercatat di log.</p>
+              <div class="row"><button class="btn sm sec" data-job="pre" type="button">Pengingat sebelum batas</button><button class="btn sm sec" data-job="daily" type="button">Rekap ke Leader</button><button class="btn sm sec" data-job="morning" type="button">Pengingat ke anggota</button><button class="btn sm sec" data-job="weekly" type="button">Rekap mingguan</button><button class="btn sm sec" data-job="alert" type="button">Peringatan perlu perhatian</button></div>
+            </div>
+            <div class="pcard"><h3>Pengumuman</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Muncul sekali setelah anggota masuk; tetap bisa dibaca di Panduan → Yang baru.</p>
+              <form id="formAnn"><input id="annTitle" type="text" placeholder="Judul singkat (opsional)"><textarea id="annText" style="min-height:60px" placeholder="Isi pengumuman…" required></textarea><div class="row" style="margin-top:8px"><button class="btn sm" type="submit">Terbitkan</button></div></form>
+              <div id="annList" style="margin-top:8px"></div>
+            </div>
           </div>
-          <div>
-            <h3 class="small b">Anggota <span class="muted" id="memberCount"></span></h3>
-            <div id="memberList" style="margin-top:6px"></div>
+        </div>
+
+        <!-- PENILAIAN -->
+        <div class="ptab hidden" data-ptab="penilaian">
+          <div class="pgrid">
+            <div class="pcard"><h3>Reset penilaian</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Peringkat &amp; kedisiplinan dihitung mulai tanggal ini. Centang "hapus" untuk membuang laporan uji coba sebelum tanggal tersebut (backup dibuat otomatis).</p>
+              <form id="formReset" class="row"><input id="rsDate" type="date" style="width:auto;margin:0" required><label class="small"><input id="rsDelete" type="checkbox"> hapus laporan sebelum tanggal</label><button class="btn sm danger" type="submit">Reset</button></form>
+              <p class="small" id="rsInfo" style="margin:8px 0 0"></p>
+            </div>
+            <div class="pcard"><h3>Ekspor CSV laporan</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Semua kolom laporan + KPI, pemisah titik-koma, terbuka langsung di Excel.</p>
+              <form id="formExport" class="row"><input id="xFrom" type="date" style="width:auto;margin:0"><input id="xTo" type="date" style="width:auto;margin:0"><select id="xMember" style="width:auto;margin:0"><option value="">Semua anggota</option></select><button class="btn sm" type="submit">Unduh</button></form>
+            </div>
+          </div>
+        </div>
+
+        <!-- CUTI -->
+        <div class="ptab hidden" data-ptab="cuti">
+          <div class="pcard"><h3>Cuti / izin</h3>
+            <p class="tiny muted" style="margin:0 0 6px">Hari cuti tidak dihitung, tidak diingatkan, dan berarsir di grid 7 hari. Maksimal 90 hari per entri.</p>
+            <form id="formLeave" class="row"><select id="lMember" style="width:auto;margin:0" required><option value="">Anggota…</option></select><input id="lFrom" type="date" style="width:auto;margin:0" required><input id="lTo" type="date" style="width:auto;margin:0"><select id="lType" style="width:auto;margin:0"></select><input id="lNote" type="text" placeholder="catatan" style="width:auto;margin:0"><button class="btn sm" type="submit">Tambah</button></form>
+            <div id="leaveList" style="margin-top:10px"></div>
+          </div>
+        </div>
+
+        <!-- DATA & LOG -->
+        <div class="ptab hidden" data-ptab="data">
+          <div class="pgrid">
+            <div class="pcard"><h3>Backup &amp; impor</h3>
+              <p class="tiny muted" style="margin:0 0 6px">Backup otomatis tiap Minggu 02.00 (simpan 8). Unduh JSON untuk disimpan di Drive perusahaan.</p>
+              <div class="row"><a class="btn sm ghost" id="btnBackupDl" href="#">Unduh backup JSON</a><button class="btn sm ghost" data-job="backup" type="button">Backup sekarang</button><button class="btn sm ghost" id="btnImport" type="button">Impor backup JSON</button><input id="importFile" type="file" accept="application/json" class="hidden"><button class="btn sm ghost" id="btnSample" type="button">Isi data contoh</button></div>
+            </div>
+            <div class="pcard"><h3>Log pengingat 7 hari</h3><div id="reminderLogs"></div></div>
+            <div class="pcard" style="grid-column:1/-1"><h3>Riwayat perubahan</h3><div id="auditLogs"></div></div>
           </div>
         </div>
       </section>

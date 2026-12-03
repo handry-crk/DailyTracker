@@ -55,6 +55,9 @@ CHANGELOG = [
     {"id": 14, "date": "2026-12-03", "title": "WLA vs realisasi", "kinds": ["leader", "manager"],
      "items": ["Rekap WLA kini menyandingkan FTE terencana dengan skor Beban kerja 4 minggu terakhir dari laporan harian, plus kesimpulan: sejalan, daftar WLA kurang lengkap, atau estimasi terlalu besar.",
                "Kolom yang sama ikut di file rekap ZIP untuk HR."]},
+    {"id": 15, "date": "2026-12-03", "title": "Panel dirapikan", "kinds": ["leader", "manager"],
+     "items": ["Panel kini punya tab: Anggota (tabel ringkas, klik baris untuk mengubah), Jadwal & pengingat, Pesan & kirim, Penilaian, Cuti, Data & log.",
+               "Pengaturan dikelompokkan per kartu dengan satu tombol Simpan; tab terakhir yang dibuka diingat."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
