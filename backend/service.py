@@ -77,7 +77,7 @@ class Service:
 
     @staticmethod
     def public_settings(s):
-        return {k: v for k, v in s.items() if k not in ("panelPinHash", "legacySalt")}
+        return {k: v for k, v in s.items() if k not in ("panelPinHash", "legacySalt", "vapid")}
 
     # ------------------------------------------------------------ members
     async def team(self, include_inactive=True):

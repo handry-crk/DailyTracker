@@ -89,3 +89,40 @@ def test_changelog_and_announcements(c):
     assert c.delete(f"/api/announcements/{aid}", headers=H(a["token"])).status_code == 200
     assert c.get("/api/state", headers=H(r["token"])).json()["announcements"] == []
     assert c.get("/api/state").json()["changelog"] == []
+
+
+def test_push_and_texts(c):
+    import asyncio
+    from backend.server import push, jobs
+    from backend import push as pushmod
+    pushmod.SENT.clear()
+    delivered = []
+    async def fake(sub, payload): delivered.append((sub["memberId"], payload)); return True
+    push.transport = fake
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); m = reg(c, "Handry", "Marketing Manager")
+    assert c.get("/api/push/vapid").json()["publicKey"]
+    bad = c.post("/api/push/subscribe", json={"subscription": {"endpoint": ""}}, headers=H(r["token"])); assert bad.status_code == 400
+    sub = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "k", "auth": "a"}}
+    assert c.post("/api/push/subscribe", json={"subscription": sub}, headers=H(r["token"])).status_code == 200
+    assert c.post("/api/push/subscribe", json={"subscription": sub}, headers=H(r["token"])).status_code == 200  # same endpoint replaces
+    assert c.post("/api/push/subscribe", json={"subscription": {"endpoint": "https://push.example/lead", "keys": {"p256dh": "k", "auth": "a"}}}, headers=H(a["token"])).status_code == 200
+    st = c.get("/api/state", headers=H(a["token"])).json(); assert st["pushCounts"] == {"rani": 1, "agoy": 1}
+    assert c.post("/api/push/test", headers=H(r["token"])).json()["sent"] == 1
+    assert c.post("/api/push/test", headers=H(m["token"])).status_code == 400
+    at(MON, "15:00"); submit(c, a["token"])
+    loop = asyncio.new_event_loop()
+    at(MON, "20:01"); loop.run_until_complete(jobs.tick())
+    pre = [d for d in delivered if "belum diisi" in d[1]]; assert len(pre) == 1 and pre[0][0] == "rani"
+    at(MON, "21:16"); loop.run_until_complete(jobs.tick())
+    daily = [d for d in delivered if "Rekap Sen" in d[1]]; assert len(daily) == 1 and daily[0][0] == "agoy" and "Rani" in daily[0][1]
+    at(TUE, "08:02"); loop.run_until_complete(jobs.tick())
+    morning = [d for d in delivered if "terlewat" in d[1]]; assert len(morning) == 1 and morning[0][0] == "rani"
+    logs = loop.run_until_complete(push.svc.db.find("reminder_logs"))
+    assert any(l["slot"] == "pre" and "push×1" in l["recipients"] for l in logs)
+    # unsubscribe
+    assert c.delete("/api/push/subscribe", headers=H(r["token"])).json()["removed"] == 1
+    # WA texts for the panel
+    assert c.get("/api/texts", headers=H(r["token"])).status_code == 403
+    t = c.get("/api/texts", headers=H(a["token"])).json()
+    assert "Rani" in t["reminder"] and "21:00" in t["reminder"] and t["missing"] == 2 and "Rekap mingguan" in t["weekly"] and "Rani" in t["morning"]
+    push.transport = None

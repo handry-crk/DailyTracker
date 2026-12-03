@@ -265,3 +265,11 @@ summary{cursor:pointer;font-weight:700}
 @keyframes qin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes qout{to{opacity:0;transform:translateY(-6px)}}
 @media(prefers-reduced-motion:reduce){.cimol .ball,.cimol .shadow,.qtext p{animation:none}}
+
+/* push card */
+.pushcard:empty{display:none}
+.pushcard{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:.85rem}
+.pushcard.on{border-style:solid;background:var(--ok-bg);border-color:#bfe3c6}
+.pushcard .ico{font-size:1.3rem}
+.pushcard .grow{min-width:180px}
+.pushcard .tiny{display:block;color:var(--muted);margin-top:2px}

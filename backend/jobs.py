@@ -9,8 +9,9 @@ log = logging.getLogger("tracker.jobs")
 
 
 class Jobs:
-    def __init__(self, svc):
+    def __init__(self, svc, push=None):
         self.svc = svc
+        self.push = push
 
     # ------------------------------------------------------------ helpers
     async def logged(self, date, slot):
@@ -59,8 +60,12 @@ class Jobs:
             body = f"<p>Halo {emails.esc(m['name'])},</p><p>Laporan harian <b>{fmt_id(today)}</b> belum diisi. Batas pengisian <b>{s['deadline']} WIB</b>. Setelah lewat batas, tanggal ini tidak bisa diisi lagi.</p>"
             if await emails.send(m["email"], f"[{s['appName']}] Laporan hari ini belum diisi — batas {s['deadline']}", emails.layout("Pengingat sebelum batas waktu", body, self.app_url(s), "Isi laporan sekarang")):
                 sent.append(m["email"])
-        await self.log(today, "pre", len(sent), sent, manual)
-        return {"sent": len(sent), "missing": len(st["missingMembers"])}
+        pushed = 0
+        if self.push and st["missingMembers"]:
+            pushed = await self.push.send([m["id"] for m in st["missingMembers"]], "Laporan hari ini belum diisi",
+                                          f"Batas {s['deadline']} WIB. Ketuk untuk mengisi sekarang.", url="/#sec-form", tag="pre")
+        await self.log(today, "pre", len(sent) + pushed, sent + [f"push×{pushed}"] if pushed else sent, manual)
+        return {"sent": len(sent), "pushed": pushed, "missing": len(st["missingMembers"])}
 
     async def daily_recap(self, manual=True):
         s = await self.svc.settings(); today = today_str()
@@ -83,8 +88,14 @@ class Jobs:
             body += f"<p>Kapasitas hari ini: {caps['overload']} overload, {caps['padat']} padat, {caps['pas']} pas, {caps['longgar']} longgar.</p>"
         to = [m["email"] for m in await self.leaders(team)] + ([s["adminEmail"]] if s.get("adminEmail") else [])
         ok = await emails.send(to, f"[{s['appName']}] Rekap {today}: {st['filled']}/{st['total']} mengisi", emails.layout("Rekap harian", body, self.app_url(s)))
-        await self.log(today, "daily", len(to) if ok else 0, to, manual)
-        return {"sent": len(to) if ok else 0, "filled": st["filled"], "total": st["total"]}
+        pushed = 0
+        if self.push:
+            lead_ids = [m["id"] for m in team if m.get("active", True) and m["role"] in LEADER_ROLES]
+            miss = ", ".join(m["name"] for m in st["missingMembers"][:6]) + ("…" if len(st["missingMembers"]) > 6 else "")
+            pushed = await self.push.send(lead_ids, f"Rekap {fmt_id(today, True)}: {st['filled']}/{st['total']} mengisi",
+                                          ("Belum: " + miss) if miss else "Semua sudah mengisi 🎉", url="/#sec-status", tag="daily")
+        await self.log(today, "daily", (len(to) if ok else 0) + pushed, to + ([f"push×{pushed}"] if pushed else []), manual)
+        return {"sent": len(to) if ok else 0, "pushed": pushed, "filled": st["filled"], "total": st["total"]}
 
     async def morning_reminders(self, manual=True):
         s = await self.svc.settings(); today = today_str(); wd = s.get("workDays", [1, 2, 3, 4, 5])
@@ -107,8 +118,12 @@ class Jobs:
         if missing and cc:
             body = f"<p>Anggota yang tidak mengisi laporan <b>{fmt_id(prev)}</b>:</p>" + emails.table(["Nama", "Email"], [[m["name"], m.get("email", "")] for m in missing])
             await emails.send(cc, f"[{s['appName']}] {len(missing)} anggota tidak mengisi {prev}", emails.layout("Tembusan pengingat pagi", body, self.app_url(s)))
-        await self.log(today, "morning", len(sent), sent, manual)
-        return {"sent": len(sent), "missing": len(missing), "for": prev}
+        pushed = 0
+        if self.push and missing:
+            pushed = await self.push.send([m["id"] for m in missing], f"Laporan {fmt_id(prev, True)} terlewat",
+                                          f"Tanggal itu tidak bisa diisi lagi. Isi laporan hari ini sebelum {s['deadline']} WIB.", url="/#sec-form", tag="morning")
+        await self.log(today, "morning", len(sent) + pushed, sent + ([f"push×{pushed}"] if pushed else []), manual)
+        return {"sent": len(sent), "pushed": pushed, "missing": len(missing), "for": prev}
 
     async def weekly_recap(self, manual=True):
         s = await self.svc.settings(); today = today_str()
@@ -141,5 +156,44 @@ class Jobs:
             if sm["available"]: body += "<p>Kapasitas tersedia: " + ", ".join(f"{emails.esc(a['name'])} ({a['score']})" for a in sm["available"]) + "</p>"
         to = [m["email"] for m in await self.leaders(team, include_managers=True)] + ([s["adminEmail"]] if s.get("adminEmail") else [])
         ok = await emails.send(to, f"[{s['appName']}] Rekap mingguan {start} – {end}", emails.layout("Rekap mingguan", body, self.app_url(s)))
-        await self.log(today, "weekly", len(to) if ok else 0, to, manual)
-        return {"sent": len(to) if ok else 0, "period": [start, end]}
+        pushed = 0
+        if self.push:
+            ids = [m["id"] for m in team if m.get("active", True) and m["role"] in set(LEADER_ROLES) | set(MONITOR_ROLES)]
+            pushed = await self.push.send(ids, "Rekap mingguan siap", f"Kedisiplinan tim {round(100*filled/due) if due else 0}% ({filled}/{due}). Buka Peringkat untuk rinciannya.", url="/#sec-ranking", tag="weekly")
+        await self.log(today, "weekly", (len(to) if ok else 0) + pushed, to + ([f"push×{pushed}"] if pushed else []), manual)
+        return {"sent": len(to) if ok else 0, "pushed": pushed, "period": [start, end]}
+
+
+    # ------------------------------------------------------------ copy-paste texts (WhatsApp group)
+    async def texts(self):
+        s = await self.svc.settings(); today = today_str(); wd = s.get("workDays", [1, 2, 3, 4, 5])
+        team = await self.svc.team(); leaves = await self.svc.db.find("leaves")
+        reps = await self.svc.reports_range(today, today)
+        st = logic.status_summary(team, reps, leaves, today)
+        url = self.app_url(s)
+        names = {m["id"]: m["name"] for m in team}
+        missing = "\n".join(f"• {m['name']}" for m in st["missingMembers"]) or "• (semua sudah mengisi 🎉)"
+        reminder = f"⏰ *Daily Tracker — {fmt_id(today)}*\nBatas isi *{s['deadline']} WIB*. Belum mengisi:\n{missing}\n\nIsi di {url}"
+        dl = [r for r in reps if r.get("status") in ("delay", "blocked")]
+        open_bl = await self.svc.db.find("blockers", {"status": "open"})
+        recap = f"📋 *Rekap Daily Tracker — {fmt_id(today)}*\nSudah mengisi: *{st['filled']}/{st['total']}*\nBelum:\n{missing}"
+        if st["onLeave"]: recap += "\nCuti/izin: " + ", ".join(m["name"] for m in st["onLeave"])
+        if dl: recap += "\n\n⚠️ Delay/Blocked:\n" + "\n".join(f"• {r.get('name')} — {r['status']}" + (f": {r.get('blocker')}" if r.get("blocker") else "") for r in dl)
+        if open_bl: recap += "\n\n🧱 Blocker terbuka:\n" + "\n".join(f"• {names.get(b['memberId'], '')} ({(parse_date(today) - parse_date(b['openedDate'])).days} hari): {b['text']}" for b in sorted(open_bl, key=lambda b: b["openedDate"]))
+        prev = prev_workday(today, wd)
+        reps_prev = await self.svc.reports_range(prev, prev)
+        stp = logic.status_summary(team, reps_prev, leaves, prev)
+        morning = f"🌅 *Daily Tracker — pengingat pagi*\nTidak mengisi laporan {fmt_id(prev)}:\n" + ("\n".join(f"• {m['name']}" for m in stp["missingMembers"]) or "• (tidak ada)") + f"\nTanggal itu sudah tidak bisa diisi. Mohon isi laporan hari ini sebelum {s['deadline']} WIB: {url}"
+        this_mon = week_monday(today); start, end = add_days(this_mon, -7), add_days(this_mon, -1)
+        blockers = await self.svc.db.find("blockers")
+        allr = await self.svc.reports_range(add_days(start, -70), end)
+        rk = logic.ranking(team, allr, leaves, s, end, 7, today, hhmm_now())
+        due = sum(r["due"] for r in rk); filled = sum(r["filled"] for r in rk)
+        top = [r for r in rk if r["rank"]][:5]
+        weekly = f"🏆 *Rekap mingguan {fmt_id(start, True)} – {fmt_id(end, True)}*\nKedisiplinan tim: *{round(100*filled/due) if due else 0}%* ({filled}/{due} hari kerja)\n\nTop 5:\n" + "\n".join(f"{r['rank']}. {r['name']} — skor {r['score']} ({r['filled']}/{r['due']})" for r in top)
+        low = [r for r in rk if r["rank"] and r["pct"] < 60]
+        if low: weekly += "\n\nPerlu perhatian (< 60%):\n" + "\n".join(f"• {r['name']} — {r['filled']}/{r['due']}" for r in low)
+        ob = [b for b in blockers if b["status"] == "open"]
+        if ob: weekly += f"\n\n🧱 Blocker terbuka: {len(ob)}"
+        weekly += f"\n\nRincian: {url}"
+        return {"reminder": reminder, "recap": recap, "morning": morning, "weekly": weekly, "missing": len(st["missingMembers"])}

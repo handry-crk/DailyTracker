@@ -13,6 +13,7 @@ from .service import Service, ApiError
 from .jobs import Jobs
 from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte
 from .changelog import for_kind, LATEST
+from .push import Push, keys as vapid_keys
 from .util import (new_id as new_id_, today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
                    workdays_back, is_workday, Clock, now_iso)
 from . import logic
@@ -23,7 +24,8 @@ FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 
 db = make_db()
 svc = Service(db)
-jobs = Jobs(svc)
+push = Push(svc)
+jobs = Jobs(svc, push)
 wla = WLA(svc)
 
 
@@ -231,6 +233,7 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
         "changelogSeen": int(actor.get("changelogSeen") or 0) if is_member(actor) else LATEST,
         "announcements": [a for a in (s.get("announcements") or []) if a.get("active", True)],
         "announceSeenAt": actor.get("announceSeenAt") or "" if is_member(actor) else now_iso(),
+        "pushCounts": await push.counts() if (privileged(actor) or is_member(actor)) else {},
     }
     if is_member(actor) and actor.get("mustReport", True):
         prefix = ROLE_PREFIX.get(actor["role"], "LN")
@@ -418,6 +421,46 @@ async def sample_data(actor=Depends(actor_from)):
     r = await seed(svc); svc.notify(); return r
 
 
+# ------------------------------------------------------------------ push notifications
+@app.get("/api/push/vapid")
+async def push_vapid():
+    k = await vapid_keys(svc); return {"publicKey": k["public"]}
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(p: dict, request: Request, actor=Depends(actor_from)):
+    require_member(actor)
+    try: doc = await push.subscribe(actor, p.get("subscription"), request.headers.get("user-agent", ""))
+    except ValueError as e: raise ApiError(str(e))
+    return {"ok": True, "id": doc["id"]}
+
+
+@app.delete("/api/push/subscribe")
+async def push_unsubscribe(p: dict = None, actor=Depends(actor_from)):
+    require_member(actor)
+    n = await push.unsubscribe(actor, (p or {}).get("endpoint")); return {"ok": True, "removed": n}
+
+
+@app.post("/api/push/test")
+async def push_test(actor=Depends(actor_from)):
+    require_member(actor)
+    n = await push.send([actor["id"]], "Pengingat aktif ✅", "Notifikasi Daily Tracker akan muncul seperti ini.", url="/", tag="test")
+    if not n: raise ApiError("Belum ada perangkat yang mengaktifkan pengingat (atau pengiriman gagal)")
+    return {"ok": True, "sent": n}
+
+
+@app.get("/api/push/status")
+async def push_status(actor=Depends(actor_from)):
+    require_priv(actor)
+    return {"counts": await push.counts()}
+
+
+@app.get("/api/texts")
+async def wa_texts(actor=Depends(actor_from)):
+    require_priv(actor)
+    return await jobs.texts()
+
+
 # ------------------------------------------------------------------ WLA (HR workload analysis)
 @app.get("/api/wla/me")
 async def wla_me(actor=Depends(actor_from)):
@@ -510,6 +553,12 @@ if os.path.isdir(FRONTEND):
         with open(os.path.join(FRONTEND, "index.html"), encoding="utf-8") as f:
             html_doc = f.read().replace("?v=1", "?v=" + ASSET_V)
         return Response(html_doc, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/sw.js")
+    async def sw():
+        with open(os.path.join(FRONTEND, "sw.js"), encoding="utf-8") as f:
+            js = f.read().replace("__V__", ASSET_V)
+        return Response(js, media_type="application/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
     @app.get("/manifest.webmanifest")
     async def manifest():

@@ -69,6 +69,8 @@
       </section>
 
       <section class="sec card hidden" id="sec-form">
+        <div class="banner hidden" id="lateBanner"></div>
+        <div class="pushcard" id="pushCardForm"></div>
         <h2 id="formTitle">Isi laporan hari ini <span class="sub" id="formDate"></span></h2>
         <form id="formReport">
           <div class="grid2">
@@ -93,6 +95,7 @@
 
       <section class="sec card" id="sec-status">
         <h2>Status pengisian <span class="sub" id="statusDate"></span></h2>
+        <div class="pushcard" id="pushCardStatus"></div>
         <div class="tiles" id="statusTiles"></div>
         <div id="statusChips"></div>
         <p class="small muted" id="statusLine" style="margin:8px 0 0"></p>
@@ -298,6 +301,11 @@
               <div id="sErr" class="err hidden"></div>
               <div class="row" style="margin-top:10px"><button class="btn" type="submit">Simpan pengaturan</button></div>
             </form>
+            <h3 class="small b" style="margin-top:16px">Pesan siap tempel ke grup WhatsApp</h3>
+            <p class="small muted">Tanpa integrasi: pilih pesan, klik Salin, tempel ke grup. Pengingat HP (push) tetap terkirim otomatis ke yang sudah mengaktifkan.</p>
+            <div class="row" style="margin-top:6px"><button class="btn sm sec" data-wa="reminder" type="button">Pengingat 20.00</button><button class="btn sm sec" data-wa="recap" type="button">Rekap harian</button><button class="btn sm sec" data-wa="morning" type="button">Pengingat pagi</button><button class="btn sm sec" data-wa="weekly" type="button">Rekap mingguan</button></div>
+            <textarea id="waText" class="hidden" style="min-height:140px;margin-top:8px;font-size:14px" readonly></textarea>
+            <div class="row hidden" id="waActions" style="margin-top:6px"><button class="btn sm" id="waCopy" type="button">Salin</button><a class="btn sm ghost" id="waOpen" href="#" target="_blank" rel="noopener">Buka WhatsApp</a></div>
             <h3 class="small b" style="margin-top:16px">Kirim sekarang</h3>
             <div class="row" style="margin-top:6px">
               <button class="btn sm sec" data-job="pre" type="button">Pengingat sebelum batas</button>

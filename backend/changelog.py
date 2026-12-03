@@ -44,6 +44,10 @@ CHANGELOG = [
     {"id": 11, "date": "2026-12-03", "title": "Form WLA lebih jelas", "kinds": [],
      "items": ["Setiap kolom aktivitas kini berlabel: Activity, Deliverable (tersimpan di mana), Frek (kali per periode), Time (menit per 1× kerja), Periode.",
                "Ujung baris menampilkan perkiraan jam per tahun — kalau terlihat mustahil, biasanya Time terisi total, bukan per sekali kerja."]},
+    {"id": 12, "date": "2026-12-03", "title": "Pengingat langsung ke HP (tanpa email/WA)", "kinds": [],
+     "items": ["Tekan 'Aktifkan pengingat' di bagian Isi laporan: pengingat 20.00 bila belum mengisi dan pengingat pagi muncul sebagai notifikasi HP, walau app tidak dibuka.",
+               "Android: langsung di Chrome. iPhone: Bagikan → Tambahkan ke Layar Utama, buka dari ikon itu, lalu aktifkan.",
+               "Leader/Manager menerima rekap 21.15 dan rekap mingguan sebagai notifikasi; di Panel ada pesan siap tempel untuk grup WhatsApp."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

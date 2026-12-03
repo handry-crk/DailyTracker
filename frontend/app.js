@@ -29,6 +29,50 @@ async function api(path, opt = {}) {
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), bad ? 5000 : 3000); }
 function showErr(el, msg) { el.textContent = msg; el.classList.toggle('hidden', !msg); }
 
+// ---------------------------------------------------------------- push notifications (Web Push, no third party)
+const PUSH = { supported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, reg: null, sub: null };
+async function initSw() {
+  if (!('serviceWorker' in navigator)) return;
+  try { PUSH.reg = await navigator.serviceWorker.register('/sw.js', {scope: '/'}); PUSH.sub = await PUSH.reg.pushManager.getSubscription(); } catch (e) { PUSH.supported = false; }
+}
+function b64ToU8(b) { const s = (b + '='.repeat((4 - b.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'); const r = atob(s); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); }
+async function enablePush() {
+  if (!PUSH.supported || !PUSH.reg) return toast('Browser ini tidak mendukung notifikasi. Di iPhone: Bagikan → Tambahkan ke Layar Utama, lalu buka dari ikon itu.', true);
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return toast('Izin notifikasi ditolak. Aktifkan lewat pengaturan situs di browser.', true);
+  try {
+    const {publicKey} = await api('/push/vapid');
+    PUSH.sub = await PUSH.reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey)});
+    await api('/push/subscribe', {method:'POST', body:{subscription: PUSH.sub.toJSON()}});
+    toast('Pengingat aktif di perangkat ini'); renderPushCards(); load();
+  } catch (e) { toast('Gagal mengaktifkan: ' + e.message, true); }
+}
+async function disablePush() {
+  try { if (PUSH.sub) { await api('/push/subscribe', {method:'DELETE', body:{endpoint: PUSH.sub.endpoint}}); await PUSH.sub.unsubscribe(); PUSH.sub = null; } toast('Pengingat dimatikan di perangkat ini'); renderPushCards(); load(); } catch (e) { toast(e.message, true); }
+}
+function renderPushCards() {
+  const st = S.state; if (!st) return;
+  const ios = /iPhone|iPad/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+  const mine = (st.pushCounts || {})[A().id] || 0;
+  let html = '';
+  if (!isMember()) html = '';
+  else if (PUSH.sub) html = `<span class="ico">🔔</span><div class="grow"><b>Pengingat HP aktif di perangkat ini</b><span class="tiny">Pengingat ${(st.settings.preReminderTime || '20:00').replace(':', '.')} bila belum mengisi, pengingat pagi, dan rekap untuk Leader — tanpa email/WA.</span></div><button class="btn sm ghost" id="pushTest" type="button">Kirim uji</button><button class="btn sm ghost" id="pushOff" type="button">Matikan</button>`;
+  else if (!PUSH.supported || ios) html = `<span class="ico">📲</span><div class="grow"><b>Aktifkan pengingat di HP</b><span class="tiny">${ios ? 'iPhone: ketuk Bagikan → <b>Tambahkan ke Layar Utama</b>, buka app dari ikon itu, lalu tekan Aktifkan.' : 'Browser ini belum mendukung notifikasi; gunakan Chrome di Android atau tambahkan ke layar utama.'}</span></div>`;
+  else html = `<span class="ico">🔕</span><div class="grow"><b>Pengingat HP belum aktif${mine ? ' di perangkat ini' : ''}</b><span class="tiny">Dapat pengingat ${(st.settings.preReminderTime || '20:00').replace(':', '.')} bila belum mengisi — gratis, tanpa nomor WA. ${mine ? 'Sudah aktif di ' + mine + ' perangkat lain.' : ''}</span></div><button class="btn sm" id="pushOn" type="button">Aktifkan pengingat</button>`;
+  const card = (!isMember() || (!mustReport() && !priv())) ? '' : html;
+  $('#pushCardForm').innerHTML = mustReport() ? card : ''; $('#pushCardStatus').innerHTML = priv() ? card : '';
+  $$('#pushOn').forEach(b => b.onclick = enablePush); $$('#pushOff').forEach(b => b.onclick = disablePush);
+  $$('#pushTest').forEach(b => b.onclick = async () => { try { await api('/push/test', {method:'POST'}); toast('Notifikasi uji dikirim'); } catch (e) { toast(e.message, true); } });
+  // late banner on the form
+  const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today);
+  const late = mustReport() && !filled && st.isWorkday && st.settings.preReminderTime && st.now >= st.settings.preReminderTime;
+  $('#lateBanner').classList.toggle('hidden', !late);
+  $('#lateBanner').textContent = late ? (st.now >= st.settings.deadline ? `Batas ${st.settings.deadline.replace(':', '.')} sudah lewat — laporan hari ini tetap bisa diisi hari ini, tetapi tercatat terlambat.` : `Belum mengisi laporan hari ini — batas ${st.settings.deadline.replace(':', '.')} WIB.`) : '';
+}
+// WA copy-paste texts (panel)
+$$('[data-wa]').forEach(b => b.onclick = async () => { try { const t = await api('/texts'); const txt = t[b.dataset.wa]; $('#waText').value = txt; $('#waText').classList.remove('hidden'); $('#waActions').classList.remove('hidden'); $('#waOpen').href = 'https://wa.me/?text=' + encodeURIComponent(txt); $$('[data-wa]').forEach(x => x.classList.toggle('on', x === b)); } catch (e) { toast(e.message, true); } });
+$('#waCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#waText').value); toast('Tersalin — tempel ke grup WhatsApp'); } catch (e) { $('#waText').select(); document.execCommand('copy'); toast('Tersalin'); } };
+
 // ---------------------------------------------------------------- login quotes
 const QUOTES = [
   ['Brand yang kuat itu kayak cimol: kenyal di luar, konsisten di dalam.', 'Filsafat cimol'],
@@ -63,6 +107,7 @@ function startQuotes() {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
+  initSw();
   S.meta = await api('/meta');
   $('#appName').textContent = S.meta.appName || 'Daily Tracker';
   fillLogin();
@@ -139,12 +184,13 @@ function render() {
   const recent = mustReport() && !st.grid.rows.some(r => r.memberId === a.id && r.cells.includes('filled'));
   show('sec-welcome', recent && !localStorage.getItem('dt_welcome_' + a.id));
   renderNav();
-  if (!S.section) S.section = localStorage.getItem('dt_section_' + (a.id || a.kind)) || '';
+  if (!S.section) S.section = (location.hash.startsWith('#sec-') ? location.hash.slice(1) : '') || localStorage.getItem('dt_section_' + (a.id || a.kind)) || '';
+  if (location.hash.startsWith('#sec-')) history.replaceState(null, '', location.pathname);
   showSection(S.section || (priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status'));
   renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
-  renderWla(); renderNews(); if (priv()) renderAnn();
+  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards();
 }
 const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
 const available = id => !$('#' + id).classList.contains('hidden');
@@ -384,7 +430,7 @@ function renderPanel() {
   $('#memberList').innerHTML = team.map(m => `<div class="member" data-mid="${esc(m.id)}" style="${m.active ? '' : 'opacity:.6'}">
     <div class="grid2"><input type="text" value="${esc(m.name)}" data-f="name" placeholder="Nama"><select data-f="role">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
     <div class="grid2"><input type="email" value="${esc(m.email || '')}" data-f="email" placeholder="Email"><input type="text" value="${esc(m.phone || '')}" data-f="phone" placeholder="No. WhatsApp (opsional)"></div>
-    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
+    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${(st.pushCounts || {})[m.id] ? '<span class="st pill ontrack">🔔 pengingat HP</span>' : '<span class="st pill g">🔕 belum aktif</span>'}${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
     <span style="margin-left:auto" class="row"><button class="btn sm" data-act="save" type="button">Simpan</button><button class="btn sm ghost" data-act="must" type="button">${m.mustReport ? 'Pantau saja' : 'Wajib lapor'}</button><button class="btn sm ghost" data-act="active" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" data-act="pin" type="button">Reset PIN</button></span></div></div>`).join('');
   $$('.member [data-act]').forEach(b => b.onclick = async () => {
     const box = b.closest('.member'), mid = box.dataset.mid, m = st.team.find(x => x.id === mid), act = b.dataset.act; let body = {};
