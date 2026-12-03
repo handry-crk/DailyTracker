@@ -176,14 +176,16 @@ summary{cursor:pointer;font-weight:700}
 .wla-proc{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:var(--soft)}
 .wla-proc .ph{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .wla-proc .ph input{margin:0;font-weight:700;background:#fff}
-.wla-act{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:6px;display:grid;grid-template-columns:2fr 1.4fr 70px 80px 110px auto;gap:6px;align-items:center}
+.wla-act{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:6px;display:grid;grid-template-columns:2fr 1.4fr 118px 126px 128px auto;gap:8px;align-items:end}
+.wl{display:block;min-width:0}.wl>span{display:block;font-size:.7rem;font-weight:700;color:var(--ink);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wl>span i{font-style:normal;font-weight:500;color:var(--muted)}
+.wl-end{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.wl-yr{font-size:.72rem;font-weight:700;color:var(--brand-deep);background:var(--tint);padding:2px 7px;border-radius:999px;white-space:nowrap}
 .wla-act input,.wla-act select{margin:0;min-height:38px;padding:6px 8px;font-size:14px}
 .wla-act .x{background:none;border:0;color:var(--muted);font-size:1.1rem;cursor:pointer;min-height:38px}
 .fte{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:800}
 .fte.Underload{background:#E6F4EA;color:#1E8E3E}.fte.Normal{background:#F1F3F4;color:#5f6368}.fte.Overload{background:#FCE8E6;color:#C5221F}
 .sugg{display:flex;flex-wrap:wrap;gap:6px}
 .sugg button{border:1px dashed var(--brand);background:#fff;color:var(--brand-deep);border-radius:999px;padding:5px 10px;font-size:.78rem;cursor:pointer}
-@media(max-width:719px){.wla-act{grid-template-columns:1fr 1fr}.wla-act input:first-child{grid-column:1/-1}}
+@media(max-width:719px){.wla-act{grid-template-columns:1fr 1fr}.wla-act .wl:nth-child(1),.wla-act .wl:nth-child(2){grid-column:1/-1}.wl-end{flex-direction:row;justify-content:space-between;grid-column:1/-1;align-items:center}}
 
 /* ---------- Panduan ---------- */
 .guide-tabs{flex-wrap:wrap}.guide-tabs button{flex:1 1 auto;min-height:40px;padding:8px 10px;font-size:.85rem}

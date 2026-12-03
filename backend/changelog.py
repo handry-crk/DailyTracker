@@ -41,6 +41,9 @@ CHANGELOG = [
      "items": ["Skor peringkat kini = % terisi yang diredam ke rata-rata tim untuk anggota yang masih sedikit hari dinilainya (redaman hilang setelah 30 hari): yang baru 3 hari tidak langsung 100%, yang lama dengan catatan sempurna tetap 100.",
                "7 hari terakhir berbobot 1,5× supaya perbaikan kebiasaan cepat terlihat; hari pendaftaran tidak dihitung.",
                "Anggota dengan < 10 hari dinilai tampil di blok 'Pendatang baru' dan masuk peringkat otomatis setelah cukup data. Kolom 'hari dinilai' ditampilkan."]},
+    {"id": 11, "date": "2026-12-03", "title": "Form WLA lebih jelas", "kinds": [],
+     "items": ["Setiap kolom aktivitas kini berlabel: Activity, Deliverable (tersimpan di mana), Frek (kali per periode), Time (menit per 1× kerja), Periode.",
+               "Ujung baris menampilkan perkiraan jam per tahun — kalau terlihat mustahil, biasanya Time terisi total, bukan per sekali kerja."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
