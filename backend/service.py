@@ -50,6 +50,14 @@ class Service:
             p = str(patch["panelPin"]).strip()
             if not re.fullmatch(r"\d{4,6}", p): raise ApiError("PIN panel harus 4–6 digit angka")
             s["panelPinHash"] = pin_hash(p)
+        if "wla" in patch and isinstance(patch["wla"], dict):
+            w = dict(s.get("wla") or {})
+            for k in ("daysPerYear", "minutesPerDay", "allowancePct", "thUnder", "thOver"):
+                if k in patch["wla"]: w[k] = float(patch["wla"][k])
+            for k in ("department", "category"):
+                if k in patch["wla"]: w[k] = str(patch["wla"][k]).strip()
+            if isinstance(patch["wla"].get("periodDays"), dict): w["periodDays"] = {k: float(v) for k, v in patch["wla"]["periodDays"].items()}
+            s["wla"] = w
         if "scoreStartDate" in patch:
             v = str(patch["scoreStartDate"] or "").strip()
             if v: parse_date(v)

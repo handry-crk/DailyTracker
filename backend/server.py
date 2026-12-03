@@ -11,6 +11,7 @@ from .config import ENV, ROLES, ROLE_KPIS, ROLE_PREFIX, LEAVE_TYPES, CAPACITIES,
 from .db import make_db
 from .service import Service, ApiError
 from .jobs import Jobs
+from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte
 from .util import (today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
                    workdays_back, is_workday, Clock, now_iso)
 from . import logic
@@ -22,6 +23,7 @@ FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 db = make_db()
 svc = Service(db)
 jobs = Jobs(svc)
+wla = WLA(svc)
 
 
 @asynccontextmanager
@@ -378,6 +380,66 @@ async def sample_data(actor=Depends(actor_from)):
     require_priv(actor)
     from .sample import seed
     r = await seed(svc); svc.notify(); return r
+
+
+# ------------------------------------------------------------------ WLA (HR workload analysis)
+@app.get("/api/wla/me")
+async def wla_me(actor=Depends(actor_from)):
+    require_member(actor)
+    s = await svc.settings(); doc = await wla.get(actor["id"])
+    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s))}
+
+
+@app.get("/api/wla/suggest")
+async def wla_suggest(days: int = 30, memberId: Optional[str] = None, actor=Depends(actor_from)):
+    mid = memberId if (memberId and privileged(actor)) else actor.get("id")
+    if not mid: raise ApiError("Silakan masuk", 401)
+    return await wla.suggest(mid, max(7, min(90, days)))
+
+
+@app.put("/api/wla/me")
+async def wla_save_me(p: dict, actor=Depends(actor_from)):
+    require_member(actor)
+    status = p.get("status")
+    if status not in (None, "draft", "submitted"): raise ApiError("Status tidak dikenal")
+    doc = await wla.save(actor["id"], p.get("tasks"), actor, status)
+    s = await svc.settings(); svc.notify()
+    return {**doc, "fte": wla_fte(doc["tasks"], wla_params(s))}
+
+
+@app.get("/api/wla/summary")
+async def wla_summary(actor=Depends(actor_from)):
+    require_priv(actor)
+    return await wla.summary(await svc.team(), await svc.settings())
+
+
+@app.get("/api/wla/members/{member_id}")
+async def wla_member(member_id: str, actor=Depends(actor_from)):
+    if not privileged(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager", 403)
+    s = await svc.settings(); doc = await wla.get(member_id)
+    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s))}
+
+
+@app.put("/api/wla/members/{member_id}")
+async def wla_save_member(member_id: str, p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    status = p.get("status")
+    if status not in (None, "draft", "submitted", "reviewed"): raise ApiError("Status tidak dikenal")
+    doc = await wla.save(member_id, p.get("tasks"), actor, status)
+    await svc.audit(actor, "Ubah WLA", f"{member_id} · {len(doc['tasks'])} aktivitas · {doc['status']}")
+    svc.notify(); return doc
+
+
+@app.get("/api/wla/export")
+async def wla_export(memberId: Optional[str] = None, actor=Depends(actor_from)):
+    if memberId and not privileged(actor) and actor.get("id") != memberId: raise ApiError("Hanya Leader/Manager", 403)
+    s = await svc.settings()
+    if memberId or not privileged(actor):
+        if not memberId and not is_member(actor): raise ApiError("Silakan masuk", 401)
+        name, data = await wla.export_member(memberId or actor["id"], s)
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    name, data = await wla.export_all(await svc.team(), s)
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ------------------------------------------------------------------ realtime (SSE)

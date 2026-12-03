@@ -102,16 +102,18 @@ function render() {
   show('sec-mine', mustReport());
   show('sec-panel', priv());
   show('sec-workload', priv() || mustReport());
+  show('sec-wla', priv() || mustReport());
   const mineToday = st.reports.find(r => r.memberId === a.id && r.date === st.today);
   const recent = mustReport() && !st.grid.rows.some(r => r.memberId === a.id && r.cells.includes('filled'));
   show('sec-welcome', recent && !localStorage.getItem('dt_welcome_' + a.id));
   renderNav(); renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
+  renderWla();
   $('#fab').classList.toggle('hidden', !(mustReport() && !mineToday && !S.editing) || window.innerWidth >= 720);
 }
 function renderNav() {
-  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-panel','Panel']];
+  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-panel','Panel']];
   $('#nav').innerHTML = items.filter(([id]) => !$('#' + id).classList.contains('hidden')).map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join('');
 }
 $('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); renderNav(); };
@@ -356,6 +358,68 @@ $('#btnBackupDl').onclick = e => { e.preventDefault(); download('/api/backup'); 
 $('#btnImport').onclick = () => $('#importFile').click();
 $('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const data = JSON.parse(await f.text()); if (!confirm(`Impor ${(data.members || []).length} anggota dan ${(data.reports || []).length} laporan? Data yang sudah ada tidak ditimpa.`)) return; const r = await api('/import', {method:'POST', body:{data}}); toast(`Impor: ${r.members} anggota, ${r.reports} laporan`); load(); } catch (err) { toast(err.message, true); } e.target.value = ''; };
 $('#btnSample').onclick = async () => { if (!confirm('Isi data contoh? Hanya berjalan bila database kosong.')) return; try { const r = await api('/sample-data', {method:'POST'}); toast(r.ok ? `Data contoh terisi (PIN semua: ${r.pin})` : r.msg, !r.ok); load(); } catch (e) { toast(e.message, true); } };
+
+// ----- WLA (HR workload analysis)
+const W = { doc: null, memberId: null, dirty: false, loadedFor: null };
+const PERIODS = ['Daily','Weekly','Monthly','Quarterly','Semesterly','Yearly'];
+function fteCalc(tasks, p) { const pd = p.periodDays; let tot = 0; for (const t of tasks) tot += (+t.freq || 0) * (+t.minutes || 0) * (p.daysPerYear / (pd[t.period] || 1)); const avail = p.daysPerYear * p.minutesPerDay * (1 - p.allowancePct / 100); const f = avail ? tot / avail : 0; return {annual: Math.round(tot), avail: Math.round(avail), fte: Math.round(f * 100) / 100, label: !tasks.length ? 'Belum diisi' : f < p.thUnder ? 'Underload' : f <= p.thOver ? 'Normal' : 'Overload', hours: tasks.length ? Math.round(tot / p.daysPerYear / 60 * 10) / 10 : 0}; }
+async function renderWla() {
+  if ($('#sec-wla').classList.contains('hidden')) return;
+  if (priv()) { await renderWlaSummary(); if (!W.memberId) { $('#wlaEditor').innerHTML = '<p class="small muted">Klik nama anggota untuk melihat atau mengisi daftar tugasnya.</p>'; return; } }
+  else W.memberId = A().id;
+  if (W.dirty && W.loadedFor === W.memberId) return;  // keep unsaved edits across live refreshes
+  await loadWlaEditor(W.memberId);
+}
+async function renderWlaSummary() {
+  let sm; try { sm = await api('/wla/summary'); } catch (e) { return; }
+  const el = $('#wlaSummary'); el.classList.remove('hidden');
+  const st = sm.stats, p = sm.params;
+  el.innerHTML = `<div class="tiles"><div class="tile"><div class="n">${st.filled}/${st.members}</div><div class="l">Sudah mengisi</div><div class="s">${st.submitted} dikirim/direview</div></div><div class="tile"><div class="n">${st.avgFte || '–'}</div><div class="l">Rata-rata FTE</div><div class="s">dari yang mengisi</div></div><div class="tile"><div class="n" style="color:var(--bad)">${st.counts.Overload}</div><div class="l">Overload</div><div class="s">FTE &gt; ${p.thOver}</div></div><div class="tile ok"><div class="n">${st.counts.Underload}</div><div class="l">Underload</div><div class="s">FTE &lt; ${p.thUnder}</div></div></div>
+  <div class="row" style="margin-bottom:8px"><button class="btn sm" id="wlaZip" type="button">Unduh semua form (ZIP + rekap)</button><button class="btn sm ghost" id="wlaParams" type="button">Parameter</button><span class="tiny muted">${p.daysPerYear} hari/tahun · ${p.minutesPerDay} menit/hari · allowance ${p.allowancePct}% · Normal ${p.thUnder}–${p.thOver}</span></div>
+  <div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Proses / aktivitas</th><th>Menit/tahun</th><th>Jam/hari</th><th>FTE</th><th>Status</th><th></th></tr>${sm.rows.map(r => `<tr class="${r.memberId === W.memberId ? 'me' : ''}"><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td>${r.processes} / ${r.tasks}</td><td>${fmtN(r.annualMinutes)}</td><td>${r.hoursPerDay || '–'}</td><td>${r.tasks ? `<span class="fte ${r.label}">${r.fte} · ${r.label}</span>` : '<span class="pill g">Belum diisi</span>'}</td><td class="small">${{empty:'—', draft:'Draft', submitted:'Dikirim', reviewed:'Direview'}[r.status] || r.status}<div class="tiny muted">${(r.updatedAt || '').slice(0, 10)}</div></td><td><button class="btn sm ghost" data-wla-open="${esc(r.memberId)}" type="button">Buka</button></td></tr>`).join('')}</table></div>`;
+  $('#wlaZip').onclick = () => download('/api/wla/export');
+  $('#wlaParams').onclick = async () => { const v = prompt('Parameter WLA (hari/tahun, menit/hari, allowance %, batas underload, batas overload):', `${p.daysPerYear},${p.minutesPerDay},${p.allowancePct},${p.thUnder},${p.thOver}`); if (!v) return; const [d, m, a, u, o] = v.split(',').map(x => parseFloat(x)); try { await api('/settings', {method:'PUT', body:{wla:{daysPerYear:d, minutesPerDay:m, allowancePct:a, thUnder:u, thOver:o}}}); toast('Parameter tersimpan'); renderWla(); } catch (e) { toast(e.message, true); } };
+  $$('[data-wla-open]').forEach(b => b.onclick = async () => { if (W.dirty && !confirm('Perubahan belum disimpan akan hilang. Lanjut?')) return; W.memberId = b.dataset.wlaOpen; W.dirty = false; await loadWlaEditor(W.memberId); $('#wlaEditor').scrollIntoView({behavior:'smooth'}); });
+}
+async function loadWlaEditor(mid) {
+  try { W.doc = await api(priv() && mid !== A().id ? `/wla/members/${mid}` : '/wla/me'); } catch (e) { $('#wlaEditor').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  W.loadedFor = mid; W.dirty = false; drawWla();
+}
+function groupTasks(tasks) { const g = []; for (const t of tasks) { let x = g.find(y => y.process === t.process); if (!x) { x = {process: t.process, acts: []}; g.push(x); } x.acts.push(t); } return g; }
+function collectWla() { const tasks = []; $$('#wlaEditor .wla-proc').forEach(pr => { const process = $('.pname', pr).value.trim(); $$('.wla-act', pr).forEach(a => tasks.push({process, activity: $('[data-f=activity]', a).value, deliverable: $('[data-f=deliverable]', a).value, freq: $('[data-f=freq]', a).value, minutes: $('[data-f=minutes]', a).value, period: $('[data-f=period]', a).value, remark: ''})); }); return tasks; }
+function drawWla() {
+  const d = W.doc, p = d.params, m = S.state.team.find(x => x.id === W.memberId) || me();
+  const own = W.memberId === A().id, readonly = !own && !priv();
+  const groups = groupTasks(d.tasks); if (!groups.length) groups.push({process: '', acts: [{activity: '', deliverable: '', freq: 1, minutes: 30, period: 'Daily'}]});
+  const f = fteCalc(d.tasks, p);
+  const stLbl = {draft:'Draft', submitted:'Dikirim ke Leader', reviewed:'Direview Leader'}[d.status] || 'Belum diisi';
+  $('#wlaEditor').innerHTML = `<div class="row spread" style="margin:6px 0 8px"><div><b>${esc(m ? m.name : '')}</b> <span class="muted small">${esc(m ? m.role : '')}</span> · <span class="pill g">${stLbl}</span>${d.updatedAt ? `<span class="tiny muted"> · ${(d.updatedAt || '').slice(0, 10)} oleh ${esc(d.updatedBy || '')}</span>` : ''}</div><div id="wlaFte"><span class="fte ${f.label}">FTE ${f.fte} · ${f.label}</span> <span class="tiny muted">${fmtN(f.annual)} menit/tahun ≈ ${f.hours} jam/hari</span></div></div>
+  <p class="small muted" style="margin:0 0 8px">Isi <b>Process Description</b> (scope kerja umum: Brief, Produksi Konten, Project, Laporan…) lalu <b>Activities</b> di bawahnya: deliverable (hasil tersimpan di mana), frekuensi per periode, waktu per pengerjaan (menit), periode (Daily/Weekly/Monthly/Quarterly/Semesterly/Yearly). FTE = total menit setahun ÷ ${fmtN(f.avail)} menit tersedia.</p>
+  ${own ? `<details style="margin-bottom:10px"><summary>Saran dari laporan harian 30 hari</summary><div id="wlaSugg" class="sugg" style="margin-top:8px"><span class="tiny muted">memuat…</span></div></details>` : ''}
+  <div id="wlaProcs">${groups.map((g, gi) => procHtml(g, gi, readonly)).join('')}</div>
+  ${readonly ? '' : `<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="wlaAddProc" type="button">+ Process</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="wlaSave" type="button">Simpan draft</button>${own ? '<button class="btn sec" id="wlaSubmit" type="button">Kirim ke Leader</button>' : '<button class="btn sec" id="wlaReview" type="button">Tandai direview</button>'}<button class="btn ghost" id="wlaXlsx" type="button">Unduh form Excel (HR)</button></div>`}`;
+  const ed = $('#wlaEditor');
+  ed.oninput = () => { W.dirty = true; const f2 = fteCalc(collectWla().filter(t => t.activity), p); $('#wlaFte').innerHTML = `<span class="fte ${f2.label}">FTE ${f2.fte} · ${f2.label}</span> <span class="tiny muted">${fmtN(f2.annual)} menit/tahun ≈ ${f2.hours} jam/hari</span>`; };
+  ed.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.addact !== undefined) { const pr = b.closest('.wla-proc'); $('.acts', pr).insertAdjacentHTML('beforeend', actHtml({activity:'', deliverable:'', freq:1, minutes:30, period:'Daily'}, false)); W.dirty = true; }
+    if (b.dataset.delact !== undefined) { b.closest('.wla-act').remove(); W.dirty = true; ed.oninput(); }
+    if (b.dataset.delproc !== undefined) { if (confirm('Hapus process beserta aktivitasnya?')) { b.closest('.wla-proc').remove(); W.dirty = true; ed.oninput(); } }
+  };
+  if (!readonly) {
+    $('#wlaAddProc').onclick = () => { $('#wlaProcs').insertAdjacentHTML('beforeend', procHtml({process:'', acts:[{activity:'', deliverable:'', freq:1, minutes:30, period:'Daily'}]}, 99, false)); W.dirty = true; };
+    const save = async status => { const tasks = collectWla().filter(t => t.activity.trim() || t.process.trim()); try { const url = own ? '/wla/me' : `/wla/members/${W.memberId}`; W.doc = await api(url, {method:'PUT', body:{tasks, status}}); W.dirty = false; toast(status === 'submitted' ? 'Terkirim ke Leader' : status === 'reviewed' ? 'Ditandai direview' : 'Draft tersimpan'); if (!W.doc.params) W.doc.params = p; drawWla(); if (priv()) renderWlaSummary(); } catch (e) { toast(e.message, true); } };
+    $('#wlaSave').onclick = () => save('draft');
+    if ($('#wlaSubmit')) $('#wlaSubmit').onclick = () => { if (confirm('Kirim daftar tugas ini ke Leader untuk pelaporan HR?')) save('submitted'); };
+    if ($('#wlaReview')) $('#wlaReview').onclick = () => save('reviewed');
+    $('#wlaXlsx').onclick = () => { if (W.dirty) toast('Simpan dulu agar Excel memuat perubahan terbaru', true); download(`/api/wla/export?memberId=${W.memberId}`); };
+  }
+  if (own) api('/wla/suggest?days=30').then(sg => { const el = $('#wlaSugg'); if (!el) return; el.innerHTML = sg.suggestions.length ? sg.suggestions.map(s => `<button type="button" data-sugg="${esc(JSON.stringify(s))}" title="${s.count}× dalam ${s.reports} laporan">${esc(s.activity)} <span class="muted">· ${s.count}× · ${s.period}</span></button>`).join('') : '<span class="tiny muted">Belum ada activity berulang di laporan 30 hari.</span>';
+    $$('[data-sugg]', el).forEach(b => b.onclick = () => { const s = JSON.parse(b.dataset.sugg); const last = $$('#wlaProcs .wla-proc').pop(); if (!last) return; $('.acts', last).insertAdjacentHTML('beforeend', actHtml({activity: s.activity, deliverable: '', freq: s.freq, minutes: 30, period: s.period}, false)); b.remove(); W.dirty = true; ed.oninput(); }); }).catch(() => {});
+}
+function procHtml(g, gi, ro) { return `<div class="wla-proc"><div class="ph"><span class="tiny muted b">PROCESS</span><input class="pname" type="text" value="${esc(g.process)}" placeholder="mis. Produksi Konten" ${ro ? 'readonly' : ''}>${ro ? '' : '<button class="x" data-delproc type="button" title="Hapus process">✕</button>'}</div><div class="acts">${g.acts.map(a => actHtml(a, ro)).join('')}</div>${ro ? '' : '<button class="btn sm ghost" data-addact type="button" style="margin-top:6px">+ Activity</button>'}</div>`; }
+function actHtml(a, ro) { const r = ro ? 'readonly' : ''; return `<div class="wla-act"><input data-f="activity" type="text" value="${esc(a.activity)}" placeholder="Activity" ${r}><input data-f="deliverable" type="text" value="${esc(a.deliverable || '')}" placeholder="Deliverable (tersimpan di mana)" ${r}><input data-f="freq" type="number" min="0.5" step="0.5" value="${a.freq}" title="Frekuensi per periode" ${r}><input data-f="minutes" type="number" min="1" step="5" value="${a.minutes}" title="Menit per pengerjaan" ${r}><select data-f="period" ${ro ? 'disabled' : ''}>${PERIODS.map(p => `<option ${p === a.period ? 'selected' : ''}>${p}</option>`).join('')}</select>${ro ? '<span></span>' : '<button class="x" data-delact type="button" title="Hapus">✕</button>'}</div>`; }
 
 // delegated clicks for report cards (team, mine, drawer)
 document.addEventListener('click', e => {

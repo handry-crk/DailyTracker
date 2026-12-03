@@ -13,6 +13,7 @@ Menggantikan versi Emergent di `dailytracker.crkgroup.app` dengan data yang sama
 - **Baru**: **Beban kerja** — skor mingguan 0–100 per anggota (heatmap 8 minggu, rincian sinyal, daftar perlu perhatian / kapasitas tersedia); anggota melihat skornya sendiri.
 - **Baru**: **Reset penilaian** — tanggal mulai hitung peringkat, opsi hapus data uji coba (backup otomatis).
 - Email (Resend/SMTP): pengingat 20.00, rekap Leader 21.15, pengingat pagi 08.00 (Senin menagih Jumat), rekap mingguan Senin 08.30; sekali per slot per hari. Backup JSON mingguan (simpan 8) + unduh/impor dari panel.
+- **Baru**: **WLA untuk HR** — setiap anggota mengisi inventaris tugas (Process → Activities, deliverable, frekuensi, menit, periode) dengan saran dari laporan harian; FTE dihitung otomatis (264 hari × 480 menit − allowance 10%; Underload < 1,00 · Normal 1,00–1,28 · Overload > 1,28, parameter bisa diubah); kirim ke Leader → review; ekspor ke form HR **Task Individu per Function** (.xlsx per orang, ZIP semua + rekap).
 - Realtime lewat SSE (`/api/events`), bukan polling. Header keamanan (CSP, HSTS, nosniff). Mode "lihat saja" tidak membocorkan isi laporan.
 
 ## Jalankan lokal
@@ -44,7 +45,7 @@ tests/     test_rules.py (15 acceptance test)   scripts/  import_backup.py · br
 ```
 
 ## API ringkas
-`POST /api/auth/{register|login|panel-login|view}` · `GET /api/state?date=` · `POST /api/reports` · `GET /api/reports?date=` (privileged) · `GET /api/reports/mine?days=` · `GET /api/members/{id}/window?days=3` · `GET /api/ranking?days=` · `GET /api/workload?weeks=` · `GET /api/export?from&to&memberId` · `POST /api/blockers/{id}/{resolve|reopen}` · `POST/DELETE /api/leaves` · `PUT /api/settings` · `PUT /api/members/{id}` (name/role/email/phone/mustReport/active/resetPin) · `POST /api/jobs/{pre|daily|morning|weekly|backup}/run` · `POST /api/reset-scoring` · `GET /api/backup` · `POST /api/import` · `GET /api/events` (SSE) · `GET /api/health`.
+`POST /api/auth/{register|login|panel-login|view}` · `GET /api/state?date=` · `POST /api/reports` · `GET /api/reports?date=` (privileged) · `GET /api/reports/mine?days=` · `GET /api/members/{id}/window?days=3` · `GET /api/ranking?days=` · `GET /api/workload?weeks=` · `GET /api/export?from&to&memberId` · `POST /api/blockers/{id}/{resolve|reopen}` · `POST/DELETE /api/leaves` · `PUT /api/settings` · `PUT /api/members/{id}` (name/role/email/phone/mustReport/active/resetPin) · `POST /api/jobs/{pre|daily|morning|weekly|backup}/run` · `POST /api/reset-scoring` · `GET /api/backup` · `POST /api/import` · `GET/PUT /api/wla/me` · `GET /api/wla/suggest` · `GET /api/wla/summary` · `GET/PUT /api/wla/members/{id}` · `GET /api/wla/export[?memberId]` · `GET /api/events` (SSE) · `GET /api/health`.
 
 ## Skor beban kerja
 Dasar = kapasitas yang diisi anggota (Longgar 15 · Pas 40 · Padat 65 · Overload 90; 40 bila tidak diisi → ditandai *est.*), ditambah: jam kerja > 8 (maks 15), Delay/Blocked (10), kirim setelah 20.00 (8), volume activity di atas median fungsi (10), rencana besok yang tidak muncul di laporan berikutnya (5), +10 per blocker terbuka > 3 hari (maks 20). Label: < 40 Longgar · 40–60 Seimbang · 61–80 Padat · > 80 Overload. Bobot & ambang bisa diubah lewat `PUT /api/settings {"workload": {...}}`.

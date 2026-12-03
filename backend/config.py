@@ -60,6 +60,7 @@ DEFAULT_SETTINGS = {
     "workload": {"hours": 15, "delay": 10, "late": 8, "relItems": 10, "carryover": 5,
                   "thLonggar": 40, "thSeimbang": 60, "thPadat": 80},
     "appUrl": "",
+    "wla": {},
 }
 
 ENV = {
