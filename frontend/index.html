@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CRK Daily Tracker</title>
+<meta name="theme-color" content="#D7191F">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css?v=1">
+</head>
+<body>
+<header class="hdr">
+  <div class="in">
+    <img src="/static/logo.png" alt="Cimol Bojot AA">
+    <div>
+      <div class="eyebrow">Cimol Bojot AA · Marketing &amp; Branding</div>
+      <h1 id="appName">Daily Tracker</h1>
+      <div class="meta"><span id="hdrDate">—</span> · batas isi <b id="hdrDeadline">21.00</b> WIB · <span class="live off" id="live"><i></i><span id="liveTxt">menghubungkan…</span></span></div>
+    </div>
+    <div class="user hidden" id="userBox"><div><b id="userName"></b><span id="userRole"></span></div><button id="btnLogout" type="button">Keluar</button></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- LOGIN -->
+  <section id="viewLogin" class="login hidden">
+    <div class="card">
+      <div class="tabs"><button id="tabLogin" class="on" type="button">Masuk</button><button id="tabReg" type="button">Daftar</button></div>
+      <form id="formLogin">
+        <label class="f">Nama<select id="loginMember" required><option value="">Pilih nama…</option></select></label>
+        <label class="f">PIN<span class="h" id="loginPinHint">4–6 digit</span><input id="loginPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required></label>
+        <div id="loginErr" class="err hidden"></div>
+        <button class="btn" type="submit" style="width:100%;margin-top:14px">Masuk</button>
+      </form>
+      <form id="formReg" class="hidden">
+        <label class="f">Nama lengkap<input id="regName" type="text" required minlength="2" autocomplete="name"></label>
+        <label class="f">Job function<select id="regRole" required></select></label>
+        <label class="f">Email<span class="h">untuk pengingat; gunakan email kantor</span><input id="regEmail" type="email" autocomplete="email"></label>
+        <label class="f">Buat PIN<span class="h">4–6 digit angka</span><input id="regPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" required></label>
+        <div id="regErr" class="err hidden"></div>
+        <button class="btn" type="submit" style="width:100%;margin-top:14px">Daftar &amp; masuk</button>
+      </form>
+      <p class="small muted" style="margin:14px 0 0">Lupa PIN? Minta Leader mereset dari Panel, lalu masuk dengan PIN baru.</p>
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnView" type="button">Lihat dashboard saja</button><button class="btn ghost sm" id="btnPanelPin" type="button">Masuk dengan PIN panel</button></div>
+      <form id="formPanel" class="hidden" style="margin-top:8px"><label class="f">PIN panel<input id="panelPin" type="password" inputmode="numeric" maxlength="6"></label><div id="panelErr" class="err hidden"></div><button class="btn sec" type="submit" style="margin-top:8px">Buka panel</button></form>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <div id="viewApp" class="hidden">
+    <nav class="nav" id="nav"></nav>
+    <div class="sections" id="sections">
+      <section class="sec card welcome hidden" id="sec-welcome">
+        <h2>Selamat datang 👋</h2>
+        <div class="steps">
+          <div><b>1</b><span>Isi laporan <b>setiap hari kerja sebelum 21.00</b> — satu kegiatan per baris.</span></div>
+          <div><b>2</b><span>Pilih status jujur: <b>On track</b>, <b>Delay</b>, atau <b>Blocked</b> (tulis blocker-nya; Leader akan membantu).</span></div>
+          <div><b>3</b><span>Isi angka KPI dan kapasitas hari ini. Laporan bisa diperbaiki sampai 3 hari ke belakang.</span></div>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="btn sm sec" id="btnWelcomeClose" type="button">Mengerti</button></div>
+      </section>
+
+      <section class="sec card hidden" id="sec-form">
+        <h2 id="formTitle">Isi laporan hari ini <span class="sub" id="formDate"></span></h2>
+        <form id="formReport">
+          <div class="grid2">
+            <label class="f">Status<select id="fStatus"><option value="ontrack">On track — sesuai rencana</option><option value="delay">Delay — mundur, tapi masih jalan</option><option value="blocked">Blocked — berhenti, butuh keputusan/bantuan</option></select></label>
+            <label class="f">Kode activity<span class="h">otomatis per job function</span><input id="fCode" type="text" readonly></label>
+          </div>
+          <label class="f">Activity hari ini<span class="h">satu kegiatan per baris</span><textarea id="fActivity" required placeholder="Follow up KOL batch Desember&#10;Brief konten TikTok kuah keju"></textarea></label>
+          <div id="fKpiWrap" class="hidden"><div class="lbl small b" style="margin-top:10px">Angka hari ini</div><div class="kpis" id="fKpis"></div></div>
+          <label class="f">Catatan angka lain<span class="h">opsional</span><input id="fMetrics" type="text" placeholder="mis. 23 chat WA dibalas"></label>
+          <div class="grid2">
+            <div><label class="f">Bagaimana beban hari ini?<span class="h">bukan penilaian kinerja — untuk mengatur beban tim</span></label>
+              <div class="caps" id="fCaps"><button type="button" data-v="longgar">Longgar</button><button type="button" data-v="pas">Pas</button><button type="button" data-v="padat">Padat</button><button type="button" data-v="overload">Overload</button></div></div>
+            <label class="f">Jam kerja hari ini<span class="h">opsional, mis. 8.5</span><input id="fHours" type="number" step="0.5" min="0" max="16" inputmode="decimal" placeholder="–"></label>
+          </div>
+          <label class="f" id="fProgramWrap">Program<span class="h">opsional</span><select id="fProgram"><option value="">—</option></select></label>
+          <label class="f">Blocker<span class="h">apa yang menghambat? kosongkan bila tidak ada</span><textarea id="fBlocker" style="min-height:60px"></textarea></label>
+          <label class="f">Rencana besok<span class="h">satu poin per baris</span><textarea id="fTomorrow" style="min-height:60px"></textarea></label>
+          <div id="fErr" class="err hidden"></div>
+          <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="fSubmit">Kirim laporan</button><button class="btn ghost" type="button" id="fCancel" class="hidden">Batal</button></div>
+        </form>
+      </section>
+
+      <section class="sec card" id="sec-status">
+        <h2>Status pengisian <span class="sub" id="statusDate"></span></h2>
+        <div class="tiles" id="statusTiles"></div>
+        <div id="statusChips"></div>
+        <p class="small muted" id="statusLine" style="margin:8px 0 0"></p>
+      </section>
+
+      <section class="sec card" id="sec-blockers">
+        <h2>Blocker terbuka <span class="sub" id="blockerCount"></span></h2>
+        <div id="blockerList"></div>
+        <details id="blockerDoneWrap" class="hidden"><summary>Blocker selesai 14 hari terakhir</summary><div id="blockerDone"></div></details>
+      </section>
+
+      <section class="sec card hidden" id="sec-mine">
+        <h2>Laporan saya <span class="row" style="margin-left:auto"><button class="btn sm ghost on" data-days="30" type="button">30 hari</button><button class="btn sm ghost" data-days="90" type="button">90 hari</button><button class="btn sm sec" id="btnMyCsv" type="button">Unduh CSV</button></span></h2>
+        <div class="tiles" id="mineTiles"></div>
+        <div id="mineList"></div>
+      </section>
+
+      <section class="sec card" id="sec-team">
+        <h2>Laporan tim <span class="sub" id="teamDate"></span></h2>
+        <div class="datebar hidden" id="dateBar"></div>
+        <div class="banner hidden" id="teamBanner"></div>
+        <div class="row" style="margin-bottom:8px"><select id="teamFilter" style="margin:0;width:auto;min-height:38px;padding:6px 10px;font-size:.85rem"><option value="">Semua fungsi</option></select><button class="btn sm sec hidden" id="btnTeamCsv" type="button">CSV tanggal ini</button></div>
+        <div id="teamList"></div>
+      </section>
+
+      <section class="sec card" id="sec-grid">
+        <h2>Kedisiplinan 7 hari</h2>
+        <div class="scroll"><div class="g7" id="grid7"></div></div>
+        <p class="tiny muted" style="margin:8px 0 0">● terisi · ○ merah terlewat · putus-putus hari ini/akan datang · arsir cuti · pudar bukan hari kerja</p>
+      </section>
+
+      <section class="sec card" id="sec-trends">
+        <h2>Tren mingguan <span class="sub">KPI per fungsi, 8 minggu terakhir</span></h2>
+        <div class="scroll" id="trends"></div>
+      </section>
+
+      <section class="sec card" id="sec-ranking">
+        <h2>Peringkat kedisiplinan <span class="row" style="margin-left:auto"><button class="btn sm ghost" data-rdays="7" type="button">7 hari</button><button class="btn sm ghost on" data-rdays="30" type="button">30 hari</button><button class="btn sm ghost" data-rdays="90" type="button">90 hari</button></span></h2>
+        <p class="small muted hidden" id="rankNote"></p>
+        <div class="scroll" id="ranking"></div>
+      </section>
+
+      <section class="sec card" id="sec-workload">
+        <h2>Beban kerja <span class="sub">skor mingguan 0–100 dari kapasitas, jam kerja, delay, kirim malam, volume activity, rencana terbawa</span></h2>
+        <div id="workloadSummary"></div>
+        <div class="scroll"><table class="tbl heat" id="heatmap"></table></div>
+        <p class="tiny muted" style="margin:8px 0 0">Longgar &lt; 40 · Seimbang 40–60 · Padat 61–80 · Overload &gt; 80 · <i>est.</i> = tanpa data kapasitas, hanya sinyal laporan. Klik sel untuk rincian.</p>
+      </section>
+
+      <section class="sec card hidden" id="sec-panel">
+        <h2>Panel Leader &amp; Manager</h2>
+        <div class="panel-grid">
+          <div>
+            <h3 class="small b">Jadwal &amp; pengaturan</h3>
+            <form id="formSettings">
+              <div class="grid2">
+                <label class="f">Batas isi<input id="sDeadline" type="time"></label>
+                <label class="f">Pengingat sebelum batas<span class="h">kosongkan = mati</span><input id="sPre" type="time"></label>
+                <label class="f">Rekap harian ke Leader<input id="sAdmin" type="time"></label>
+                <label class="f">Pengingat pagi ke anggota<input id="sTeam" type="time"></label>
+                <label class="f">Rekap mingguan: hari<select id="sWeekDay"><option value="1">Senin</option><option value="2">Selasa</option><option value="3">Rabu</option><option value="4">Kamis</option><option value="5">Jumat</option><option value="6">Sabtu</option><option value="7">Minggu</option></select></label>
+                <label class="f">Rekap mingguan: jam<input id="sWeekTime" type="time"></label>
+              </div>
+              <div class="lbl small b" style="margin-top:10px">Hari kerja</div>
+              <div class="chips" id="sWorkDays"></div>
+              <label class="f">Email admin (tembusan semua rekap)<input id="sAdminEmail" type="email"></label>
+              <label class="f">Program (satu per baris)<textarea id="sPrograms" style="min-height:60px"></textarea></label>
+              <label class="f">PIN panel baru<span class="h">kosongkan bila tidak diubah</span><input id="sPanelPin" type="password" inputmode="numeric" maxlength="6"></label>
+              <div id="sErr" class="err hidden"></div>
+              <div class="row" style="margin-top:10px"><button class="btn" type="submit">Simpan pengaturan</button></div>
+            </form>
+            <h3 class="small b" style="margin-top:16px">Kirim sekarang</h3>
+            <div class="row" style="margin-top:6px">
+              <button class="btn sm sec" data-job="pre" type="button">Pengingat sebelum batas</button>
+              <button class="btn sm sec" data-job="daily" type="button">Rekap ke Leader</button>
+              <button class="btn sm sec" data-job="morning" type="button">Pengingat ke anggota</button>
+              <button class="btn sm sec" data-job="weekly" type="button">Rekap mingguan</button>
+              <button class="btn sm sec" data-job="backup" type="button">Backup sekarang</button>
+            </div>
+            <h3 class="small b" style="margin-top:16px">Ekspor CSV</h3>
+            <form id="formExport" class="row" style="margin-top:6px">
+              <input id="xFrom" type="date" style="width:auto;margin:0"><input id="xTo" type="date" style="width:auto;margin:0">
+              <select id="xMember" style="width:auto;margin:0"><option value="">Semua anggota</option></select>
+              <button class="btn sm" type="submit">Unduh</button>
+            </form>
+            <h3 class="small b" style="margin-top:16px">Cuti / izin</h3>
+            <form id="formLeave" class="row" style="margin-top:6px">
+              <select id="lMember" style="width:auto;margin:0" required><option value="">Anggota…</option></select>
+              <input id="lFrom" type="date" style="width:auto;margin:0" required><input id="lTo" type="date" style="width:auto;margin:0">
+              <select id="lType" style="width:auto;margin:0"></select>
+              <input id="lNote" type="text" placeholder="catatan" style="width:auto;margin:0">
+              <button class="btn sm" type="submit">Tambah</button>
+            </form>
+            <div id="leaveList" style="margin-top:8px"></div>
+            <h3 class="small b" style="margin-top:16px">Reset penilaian</h3>
+            <p class="small muted">Peringkat &amp; kedisiplinan dihitung mulai tanggal ini. Centang "hapus" untuk membuang laporan uji coba sebelum tanggal tersebut (backup dibuat otomatis).</p>
+            <form id="formReset" class="row">
+              <input id="rsDate" type="date" style="width:auto;margin:0" required>
+              <label class="small"><input id="rsDelete" type="checkbox"> hapus laporan sebelum tanggal</label>
+              <button class="btn sm danger" type="submit">Reset</button>
+            </form>
+            <p class="small" id="rsInfo"></p>
+            <details><summary>Data &amp; log</summary>
+              <div class="row" style="margin-top:8px"><a class="btn sm ghost" id="btnBackupDl" href="#">Unduh backup JSON</a><button class="btn sm ghost" id="btnImport" type="button">Impor backup JSON</button><input id="importFile" type="file" accept="application/json" class="hidden"><button class="btn sm ghost" id="btnSample" type="button">Isi data contoh</button></div>
+              <div id="reminderLogs" style="margin-top:8px"></div>
+              <div id="auditLogs" style="margin-top:8px"></div>
+            </details>
+          </div>
+          <div>
+            <h3 class="small b">Anggota <span class="muted" id="memberCount"></span></h3>
+            <div id="memberList" style="margin-top:6px"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<button class="btn fab hidden" id="fab" type="button">✍️ Isi laporan hari ini</button>
+<div id="drawer"></div>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js?v=1"></script>
+</body>
+</html>

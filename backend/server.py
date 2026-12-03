@@ -1,0 +1,413 @@
+"""CRK Daily Tracker — FastAPI backend serving the API and the static frontend."""
+import asyncio, json, logging, os
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request, HTTPException, Depends, Header, Query
+from fastapi.responses import JSONResponse, StreamingResponse, FileResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from typing import Optional, Any
+
+from .config import ENV, ROLES, ROLE_KPIS, ROLE_PREFIX, LEAVE_TYPES, CAPACITIES, STATUSES, KPI_LABELS, LEADER_ROLES, MONITOR_ROLES
+from .db import make_db
+from .service import Service, ApiError
+from .jobs import Jobs
+from .util import (today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
+                   workdays_back, is_workday, Clock, now_iso)
+from . import logic
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("tracker")
+FRONTEND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
+
+db = make_db()
+svc = Service(db)
+jobs = Jobs(svc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if db.kind == "mongo":
+        await db.ensure_indexes()
+    await svc.settings()
+    if ENV["SECRET_KEY"] == "change-me-secret": log.warning("SECRET_KEY masih nilai bawaan")
+    if ENV["DEFAULT_PANEL_PIN"] == "1234": log.warning("DEFAULT_PANEL_PIN masih 1234")
+    task = None
+    if ENV["SCHEDULER"]:
+        async def loop():
+            while True:
+                try: await jobs.tick()
+                except Exception as e: log.exception(e)
+                await asyncio.sleep(300)
+        task = asyncio.create_task(loop())
+    yield
+    if task: task.cancel()
+
+
+app = FastAPI(title="CRK Daily Tracker", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; script-src 'self'"
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return resp
+
+
+@app.exception_handler(ApiError)
+async def api_error(_, e: ApiError):
+    return JSONResponse({"error": e.msg}, status_code=e.status)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(_, e: HTTPException):
+    return JSONResponse({"error": e.detail}, status_code=e.status_code)
+
+
+# ------------------------------------------------------------------ auth
+async def actor_from(authorization: Optional[str] = Header(None)):
+    """Returns {kind: member|leader|manager|panel|view|anon, ...}."""
+    tok = (authorization or "").replace("Bearer ", "").strip()
+    if not tok: return {"kind": "anon", "name": "Pengunjung"}
+    if tok.startswith("m."):
+        _, mid, sig = tok.split(".", 2)
+        m = await svc.member(mid)
+        if m and m.get("active", True) and member_token(m) == tok:
+            d = dict(m); d["kind"] = logic.role_kind(m["role"]); return d
+        raise ApiError("Sesi tidak valid. Silakan masuk lagi.", 401)
+    if tok.startswith("p."):
+        s = await svc.settings()
+        if panel_token(s) == tok: return {"kind": "panel", "name": "Panel", "id": "panel"}
+        raise ApiError("Sesi panel tidak valid", 401)
+    if tok == view_token(): return {"kind": "view", "name": "Pengunjung"}
+    raise ApiError("Sesi tidak valid", 401)
+
+
+def privileged(a): return a.get("kind") in ("leader", "manager", "panel")
+def is_member(a): return a.get("kind") in ("member", "leader", "manager")
+
+
+def require_priv(a):
+    if not privileged(a): raise ApiError("Hanya Leader/Manager atau PIN panel", 403)
+
+
+def require_member(a):
+    if not is_member(a): raise ApiError("Silakan masuk terlebih dahulu", 401)
+
+
+class RegisterIn(BaseModel):
+    name: str; role: str; email: str = ""; pin: str
+
+
+class LoginIn(BaseModel):
+    memberId: str; pin: str
+
+
+class PinIn(BaseModel):
+    pin: str
+
+
+@app.get("/api/health")
+async def health():
+    ok = True
+    try: await db.ping()
+    except Exception: ok = False
+    return {"ok": ok, "db": db.kind, "time": now_iso(), "today": today_str()}
+
+
+@app.get("/api/meta")
+async def meta():
+    team = await svc.team(include_inactive=False)
+    return {"roles": ROLES, "prefix": ROLE_PREFIX, "kpis": {r: [{"key": k, "label": l} for k, l in v] for r, v in ROLE_KPIS.items()},
+            "kpiLabels": KPI_LABELS, "leaveTypes": LEAVE_TYPES, "capacities": CAPACITIES, "statuses": STATUSES,
+            "leaderRoles": LEADER_ROLES, "managerRoles": MONITOR_ROLES,
+            "members": [{"id": m["id"], "name": m["name"], "role": m["role"], "needsPin": not m.get("pinHash")} for m in team],
+            "appName": (await svc.settings()).get("appName"), "today": today_str()}
+
+
+@app.post("/api/auth/register")
+async def register(p: RegisterIn):
+    m = await svc.register(p.name, p.role, p.email, p.pin)
+    svc.notify()
+    return {"token": member_token(m), "member": svc.public_member(m)}
+
+
+@app.post("/api/auth/login")
+async def login(p: LoginIn):
+    m, created = await svc.login(p.memberId, p.pin)
+    return {"token": member_token(m), "member": svc.public_member(m), "pinCreated": created}
+
+
+@app.post("/api/auth/panel-login")
+async def panel_login(p: PinIn):
+    s = await svc.settings()
+    if not pin_verify(s.get("panelPinHash"), p.pin): raise ApiError("PIN panel salah", 401)
+    return {"token": panel_token(s)}
+
+
+@app.post("/api/auth/view")
+async def view_login():
+    return {"token": view_token()}
+
+
+# ------------------------------------------------------------------ state
+def redact(r):
+    return {k: r.get(k) for k in ("id", "date", "memberId", "name", "role", "code", "status", "submittedAt", "editedAt", "capacity")}
+
+
+@app.get("/api/state")
+async def state(date: Optional[str] = None, actor=Depends(actor_from)):
+    s = await svc.settings(); today = today_str()
+    date = date or today
+    try: parse_date(date)
+    except Exception: raise ApiError("Tanggal tidak valid")
+    if date > today: raise ApiError("Tanggal di masa depan")
+    if date != today and not privileged(actor): raise ApiError("Hanya Leader/Manager yang bisa melihat laporan hari lain", 403)
+    team = await svc.team()
+    leaves = await svc.db.find("leaves")
+    blockers = await svc.db.find("blockers", None, sort=[("openedDate", 1)])
+    reps_window = await svc.reports_range(add_days(date, -6), date)
+    reps_date = [r for r in reps_window if r["date"] == date]
+    reps_today = reps_date if date == today else await svc.reports_range(today, today)
+    all_reps = await svc.reports_range(add_days(date, -97), date)
+    rk = logic.ranking(team, all_reps, leaves, s, date, 30, today, hhmm_now())
+    if not privileged(actor): rk = logic.limit_ranking(rk, actor.get("id"))
+    wd = s.get("workDays", [1, 2, 3, 4, 5])
+    quick = [today] + workdays_back(today, 3, wd)
+    out = {
+        "today": today, "date": date, "dateLabel": fmt_id(date), "now": hhmm_now(), "isWorkday": is_workday(date, wd),
+        "settings": svc.public_settings(s),
+        "actor": {"kind": actor["kind"], "id": actor.get("id"), "name": actor.get("name"), "role": actor.get("role")},
+        "team": [svc.public_member(m) for m in team],
+        "status": logic.status_summary(team, reps_today, leaves, today),
+        "statusForDate": logic.status_summary(team, reps_date, leaves, date) if date != today else None,
+        "reports": [r if is_member(actor) or privileged(actor) else redact(r) for r in reps_date],
+        "blockersOpen": [b for b in blockers if b["status"] == "open"] if is_member(actor) or privileged(actor) else [],
+        "blockersDone": [b for b in blockers if b["status"] == "done" and (b.get("resolvedAt") or "")[:10] >= add_days(today, -14)] if privileged(actor) or is_member(actor) else [],
+        "leaves": leaves if privileged(actor) else [l for l in leaves if l["memberId"] == actor.get("id")],
+        "grid": logic.grid7(team, reps_window, leaves, s, date, today),
+        "ranking": rk, "trends": logic.trends(team, all_reps, date, 8),
+        "quickDates": [{"date": d, "label": "Hari ini" if d == today else f"H-{i}", "sub": fmt_id(d, short=True)} for i, d in enumerate(quick)],
+        "nextCode": None,
+    }
+    if is_member(actor) and actor.get("mustReport", True):
+        prefix = ROLE_PREFIX.get(actor["role"], "LN")
+        mine_today = next((r for r in reps_today if r["memberId"] == actor["id"]), None)
+        out["nextCode"] = mine_today["code"] if mine_today else (await svc.next_code(prefix))[0]
+        out["myKpis"] = logic.kpi_fields_for(actor["role"])
+    if privileged(actor):
+        out["workload"] = logic.workload(team, all_reps, blockers, leaves, s, date, 8)
+        out["auditLogs"] = await svc.db.find("audit_logs", None, sort=[("at", -1)], limit=30)
+        out["reminderLogs"] = await svc.db.find("reminder_logs", {"date": {"$gte": add_days(today, -7)}}, sort=[("sentAt", -1)], limit=40)
+    elif is_member(actor):
+        wl = logic.workload(team, all_reps, blockers, leaves, s, date, 8)
+        out["workload"] = {"weeks": wl["weeks"], "rows": [r for r in wl["rows"] if r["memberId"] == actor["id"]], "summary": None}
+    return out
+
+
+# ------------------------------------------------------------------ reports
+@app.post("/api/reports")
+async def submit_report(p: dict, actor=Depends(actor_from)):
+    require_member(actor)
+    doc, edited = await svc.submit(actor, p)
+    svc.notify()
+    return {"report": doc, "edited": edited}
+
+
+@app.get("/api/reports")
+async def reports_for(date: str, actor=Depends(actor_from)):
+    today = today_str()
+    if date != today and not privileged(actor): raise ApiError("Hanya Leader/Manager yang bisa melihat laporan hari lain", 403)
+    if not is_member(actor) and not privileged(actor): raise ApiError("Silakan masuk", 401)
+    return {"date": date, "reports": await svc.reports_range(date, date)}
+
+
+@app.get("/api/reports/mine")
+async def my_reports(days: int = 30, actor=Depends(actor_from)):
+    require_member(actor)
+    today = today_str(); days = max(7, min(365, days))
+    start = add_days(today, -(days - 1))
+    s = await svc.settings()
+    reps = await svc.reports_range(start, today, actor["id"])
+    leaves = await svc.db.find("leaves", {"memberId": actor["id"]})
+    rk = logic.ranking([actor], reps, leaves, s, today, days, today, hhmm_now())
+    lmap = logic.leave_map(leaves)
+    leave_days = sum(1 for d in lmap.get(actor["id"], set()) if start <= d <= today)
+    totals = {}
+    for r in reps:
+        for k, v in (r.get("kpi") or {}).items(): totals[k] = totals.get(k, 0) + (v or 0)
+    return {"days": days, "reports": list(reversed(reps)), "stats": (rk[0] if rk else None), "leaveDays": leave_days,
+            "kpiTotals": [{"key": k, "label": KPI_LABELS.get(k, k), "value": v} for k, v in totals.items()]}
+
+
+@app.get("/api/members/{member_id}/window")
+async def member_window(member_id: str, days: int = 3, actor=Depends(actor_from)):
+    if not privileged(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager atau pemilik laporan", 403)
+    m = await svc.member(member_id)
+    if not m: raise ApiError("Anggota tidak ditemukan", 404)
+    s = await svc.settings(); today = today_str(); wd = s.get("workDays", [1, 2, 3, 4, 5])
+    days = max(2, min(10, days))
+    dates = list(reversed(workdays_back(today, days - 1, wd))) + [today]
+    reps = await svc.reports_range(dates[0], today, member_id)
+    by = {r["date"]: r for r in reps}
+    leaves = await svc.db.find("leaves", {"memberId": member_id})
+    lmap = logic.leave_map(leaves)
+    win = logic.member_window(m, by, dates)
+    for c in win["columns"]:
+        c["label"] = fmt_id(c["date"], short=True)
+        c["state"] = "report" if c["report"] else ("leave" if logic.on_leave(lmap, member_id, c["date"]) else ("na" if c["date"] < logic.member_start(m) else ("pending" if c["date"] == today else "missed")))
+    return {"member": svc.public_member(m), **win}
+
+
+@app.get("/api/ranking")
+async def ranking(days: int = 30, actor=Depends(actor_from)):
+    s = await svc.settings(); today = today_str(); days = days if days in (7, 30, 90) else 30
+    team = await svc.team(); leaves = await svc.db.find("leaves")
+    reps = await svc.reports_range(add_days(today, -(days - 1)), today)
+    rk = logic.ranking(team, reps, leaves, s, today, days, today, hhmm_now())
+    if not privileged(actor): rk = logic.limit_ranking(rk, actor.get("id"))
+    return {"days": days, "ranking": rk, "limited": not privileged(actor), "scoreStartDate": s.get("scoreStartDate", "")}
+
+
+@app.get("/api/workload")
+async def workload(weeks: int = 8, actor=Depends(actor_from)):
+    require_priv(actor)
+    s = await svc.settings(); today = today_str(); weeks = max(2, min(16, weeks))
+    team = await svc.team(); leaves = await svc.db.find("leaves"); blockers = await svc.db.find("blockers")
+    reps = await svc.reports_range(add_days(today, -7 * weeks - 7), today)
+    return logic.workload(team, reps, blockers, leaves, s, today, weeks)
+
+
+@app.get("/api/export")
+async def export(from_: str = Query(alias="from"), to: str = Query(...), memberId: Optional[str] = None, actor=Depends(actor_from)):
+    if not privileged(actor):
+        if not is_member(actor): raise ApiError("Silakan masuk", 401)
+        memberId = actor["id"]
+    parse_date(from_); parse_date(to)
+    csv = await svc.export_csv(from_, to, memberId)
+    return Response(csv, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="daily-tracker_{from_}_{to}.csv"'})
+
+
+# ------------------------------------------------------------------ blockers / leaves
+@app.post("/api/blockers/{bid}/resolve")
+async def resolve(bid: str, p: dict = None, actor=Depends(actor_from)):
+    if not is_member(actor) and not privileged(actor): raise ApiError("Silakan masuk", 401)
+    b = await svc.resolve_blocker(bid, actor, (p or {}).get("note", ""))
+    svc.notify(); return b
+
+
+@app.post("/api/blockers/{bid}/reopen")
+async def reopen(bid: str, actor=Depends(actor_from)):
+    b = await svc.resolve_blocker(bid, actor, reopen=True)
+    svc.notify(); return b
+
+
+@app.post("/api/leaves")
+async def add_leave(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    lv = await svc.add_leave(p, actor); svc.notify(); return lv
+
+
+@app.delete("/api/leaves/{lid}")
+async def del_leave(lid: str, actor=Depends(actor_from)):
+    require_priv(actor)
+    await svc.delete_leave(lid, actor); svc.notify(); return {"ok": True}
+
+
+# ------------------------------------------------------------------ panel
+@app.put("/api/settings")
+async def put_settings(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    s = await svc.save_settings(p)
+    await svc.audit(actor, "Ubah pengaturan", ", ".join(k for k in p.keys() if k != "panelPin") + (" + PIN panel" if p.get("panelPin") else ""))
+    svc.notify(); return svc.public_settings(s)
+
+
+@app.put("/api/members/{member_id}")
+async def put_member(member_id: str, p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    m = await svc.update_member(member_id, p, actor); svc.notify(); return svc.public_member(m)
+
+
+@app.post("/api/jobs/{slot}/run")
+async def run_job(slot: str, actor=Depends(actor_from)):
+    require_priv(actor)
+    fn = {"pre": jobs.pre_reminders, "daily": jobs.daily_recap, "morning": jobs.morning_reminders, "weekly": jobs.weekly_recap}.get(slot)
+    if slot == "backup":
+        path = await svc.backup("manual"); return {"ok": True, "file": os.path.basename(path)}
+    if not fn: raise ApiError("Job tidak dikenal", 404)
+    r = await fn(manual=True); await svc.audit(actor, f"Jalankan job {slot}", json.dumps(r)); return {"ok": True, **r}
+
+
+@app.post("/api/reset-scoring")
+async def reset_scoring(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    r = await svc.reset_scoring(p, actor); svc.notify(); return r
+
+
+@app.get("/api/backup")
+async def download_backup(actor=Depends(actor_from)):
+    require_priv(actor)
+    data = await svc.dump()
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="backup_{today_str()}.json"'})
+
+
+@app.get("/api/backups")
+async def list_backups(actor=Depends(actor_from)):
+    require_priv(actor)
+    d = os.path.join(ENV["DATA_DIR"], "backups")
+    files = sorted(os.listdir(d)) if os.path.isdir(d) else []
+    return {"files": files[-ENV["BACKUP_KEEP"]:]}
+
+
+@app.post("/api/import")
+async def import_backup(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    data = p.get("data") or p
+    counts = await svc.import_backup(data, actor, replace=bool(p.get("replace")))
+    svc.notify(); return counts
+
+
+@app.post("/api/sample-data")
+async def sample_data(actor=Depends(actor_from)):
+    require_priv(actor)
+    from .sample import seed
+    r = await seed(svc); svc.notify(); return r
+
+
+# ------------------------------------------------------------------ realtime (SSE)
+@app.get("/api/events")
+async def events(request: Request):
+    q = asyncio.Queue(maxsize=20); svc.listeners.add(q)
+
+    async def gen():
+        try:
+            yield "retry: 5000\nevent: hello\ndata: ok\n\n"
+            while True:
+                if await request.is_disconnected(): break
+                try:
+                    kind = await asyncio.wait_for(q.get(), timeout=25)
+                    yield f"event: {kind}\ndata: {now_iso()}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        finally:
+            svc.listeners.discard(q)
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ------------------------------------------------------------------ static
+if os.path.isdir(FRONTEND):
+    app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
+
+    @app.get("/")
+    async def index():
+        return FileResponse(os.path.join(FRONTEND, "index.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        return FileResponse(os.path.join(FRONTEND, "manifest.webmanifest"), media_type="application/manifest+json")

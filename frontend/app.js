@@ -1,0 +1,372 @@
+/* CRK Daily Tracker — frontend (vanilla JS, mobile-first) */
+(() => {
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN = n => (n == null || n === '') ? '–' : Number(n).toLocaleString('id-ID');
+const DAYS = ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'], DAYS_S = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+const MON = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'], MON_S = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const pd = iso => { const [y,m,d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m-1, d, 12)); };
+const fmtID = (iso, short) => { if (!iso) return ''; const d = pd(iso); const w = (d.getUTCDay()+6)%7; return short ? `${DAYS_S[w]} ${d.getUTCDate()} ${MON_S[d.getUTCMonth()]}` : `${DAYS[w]}, ${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const hhmm = ts => { if (!ts) return ''; const d = new Date(ts); return d.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', timeZone:'Asia/Jakarta'}).replace(':', '.'); };
+const lines = t => String(t || '').split('\n').map(s => s.trim()).filter(Boolean);
+const STATUS = {ontrack:'On track', delay:'Delay', blocked:'Blocked'};
+const CAP = {longgar:'Longgar', pas:'Pas', padat:'Padat', overload:'Overload'};
+
+const S = { token: localStorage.getItem('dt_token') || '', meta: null, state: null, date: null, rankDays: 30, mineDays: 30, editing: null, es: null, timer: null, cap: null, filter: '' };
+
+// ---------------------------------------------------------------- api
+async function api(path, opt = {}) {
+  const h = {'Content-Type': 'application/json'};
+  if (S.token) h.Authorization = 'Bearer ' + S.token;
+  const r = await fetch('/api' + path, Object.assign({headers: h}, opt, opt.body && typeof opt.body !== 'string' ? {body: JSON.stringify(opt.body)} : {}));
+  const ct = r.headers.get('content-type') || '';
+  const data = ct.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) { const e = new Error((data && data.error) || ('Gagal (' + r.status + ')')); e.status = r.status; throw e; }
+  return data;
+}
+function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), bad ? 5000 : 3000); }
+function showErr(el, msg) { el.textContent = msg; el.classList.toggle('hidden', !msg); }
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  S.meta = await api('/meta');
+  $('#appName').textContent = S.meta.appName || 'Daily Tracker';
+  fillLogin();
+  if (S.token) {
+    try { await load(); showApp(); connect(); return; } catch (e) { if (e.status === 401) { S.token = ''; localStorage.removeItem('dt_token'); } else { toast(e.message, true); } }
+  }
+  showLogin();
+}
+function showLogin() { $('#viewLogin').classList.remove('hidden'); $('#viewApp').classList.add('hidden'); $('#userBox').classList.add('hidden'); $('#fab').classList.add('hidden'); }
+function showApp() { $('#viewLogin').classList.add('hidden'); $('#viewApp').classList.remove('hidden'); }
+
+function fillLogin() {
+  const sel = $('#loginMember'); sel.innerHTML = '<option value="">Pilih nama…</option>' + S.meta.members.map(m => `<option value="${esc(m.id)}" data-np="${m.needsPin ? 1 : 0}">${esc(m.name)} — ${esc(m.role)}</option>`).join('');
+  $('#regRole').innerHTML = S.meta.roles.map(r => `<option>${esc(r)}</option>`).join('');
+  sel.onchange = () => { const np = sel.selectedOptions[0] && sel.selectedOptions[0].dataset.np === '1'; $('#loginPinHint').textContent = np ? 'PIN belum dibuat/direset — PIN yang Anda ketik sekarang menjadi PIN baru Anda' : '4–6 digit'; };
+}
+$('#tabLogin').onclick = () => { $('#tabLogin').classList.add('on'); $('#tabReg').classList.remove('on'); $('#formLogin').classList.remove('hidden'); $('#formReg').classList.add('hidden'); };
+$('#tabReg').onclick = () => { $('#tabReg').classList.add('on'); $('#tabLogin').classList.remove('on'); $('#formReg').classList.remove('hidden'); $('#formLogin').classList.add('hidden'); };
+$('#btnPanelPin').onclick = () => $('#formPanel').classList.toggle('hidden');
+
+async function afterAuth(token) { S.token = token; localStorage.setItem('dt_token', token); await load(); showApp(); connect(); window.scrollTo(0, 0); }
+$('#formLogin').onsubmit = async e => { e.preventDefault(); showErr($('#loginErr'), ''); try { const r = await api('/auth/login', {method:'POST', body:{memberId: $('#loginMember').value, pin: $('#loginPin').value}}); if (r.pinCreated) toast('PIN baru tersimpan. Selamat datang!'); await afterAuth(r.token); } catch (err) { showErr($('#loginErr'), err.message); } };
+$('#formReg').onsubmit = async e => { e.preventDefault(); showErr($('#regErr'), ''); try { const r = await api('/auth/register', {method:'POST', body:{name: $('#regName').value, role: $('#regRole').value, email: $('#regEmail').value, pin: $('#regPin').value}}); await afterAuth(r.token); toast('Pendaftaran berhasil'); } catch (err) { showErr($('#regErr'), err.message); } };
+$('#formPanel').onsubmit = async e => { e.preventDefault(); showErr($('#panelErr'), ''); try { const r = await api('/auth/panel-login', {method:'POST', body:{pin: $('#panelPin').value}}); await afterAuth(r.token); } catch (err) { showErr($('#panelErr'), err.message); } };
+$('#btnView').onclick = async () => { const r = await api('/auth/view', {method:'POST'}); await afterAuth(r.token); };
+$('#btnLogout').onclick = () => { S.token = ''; localStorage.removeItem('dt_token'); if (S.es) S.es.close(); location.reload(); };
+
+// ---------------------------------------------------------------- realtime
+function connect() {
+  if (S.es) S.es.close();
+  try {
+    S.es = new EventSource('/api/events');
+    S.es.onopen = () => setLive(true);
+    S.es.addEventListener('changed', () => refresh());
+    S.es.onerror = () => setLive(false);
+  } catch (e) { setLive(false); }
+  clearInterval(S.timer);
+  S.timer = setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
+function setLive(on) { const l = $('#live'); l.classList.toggle('off', !on); $('#liveTxt').textContent = on ? 'LIVE ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}).replace(':', '.') : 'offline'; }
+let loading = false;
+async function refresh() { if (loading) return; loading = true; try { await load(); setLive(true); } catch (e) { if (e.status === 401) { localStorage.removeItem('dt_token'); location.reload(); } } finally { loading = false; } }
+
+// ---------------------------------------------------------------- load + render
+async function load() {
+  const st = await api('/state' + (S.date && S.date !== (S.state && S.state.today) ? '?date=' + S.date : ''));
+  S.state = st; if (!S.date) S.date = st.today;
+  render();
+}
+const A = () => S.state.actor;
+const priv = () => ['leader','manager','panel'].includes(A().kind);
+const isMember = () => ['member','leader','manager'].includes(A().kind);
+const me = () => S.state.team.find(m => m.id === A().id);
+const mustReport = () => isMember() && me() && me().mustReport;
+
+function render() {
+  const st = S.state, a = A();
+  $('#hdrDate').textContent = fmtID(st.today) + ' (hari ini)';
+  $('#hdrDeadline').textContent = st.settings.deadline.replace(':', '.');
+  $('#appName').textContent = st.settings.appName || 'Daily Tracker';
+  $('#userBox').classList.remove('hidden');
+  $('#userName').textContent = a.name || 'Pengunjung';
+  $('#userRole').textContent = a.role || (a.kind === 'panel' ? 'PIN panel' : 'Lihat saja');
+  const sections = $('#sections');
+  sections.className = 'sections ' + (priv() ? 'role-lead' : 'role-member');
+  const show = (id, on) => $('#' + id).classList.toggle('hidden', !on);
+  show('sec-form', mustReport());
+  show('sec-mine', mustReport());
+  show('sec-panel', priv());
+  show('sec-workload', priv() || mustReport());
+  const mineToday = st.reports.find(r => r.memberId === a.id && r.date === st.today);
+  const recent = mustReport() && !st.grid.rows.some(r => r.memberId === a.id && r.cells.includes('filled'));
+  show('sec-welcome', recent && !localStorage.getItem('dt_welcome_' + a.id));
+  renderNav(); renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
+  if (mustReport()) loadMine();
+  if (priv()) renderPanel();
+  $('#fab').classList.toggle('hidden', !(mustReport() && !mineToday && !S.editing) || window.innerWidth >= 720);
+}
+function renderNav() {
+  const items = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-panel','Panel']];
+  $('#nav').innerHTML = items.filter(([id]) => !$('#' + id).classList.contains('hidden')).map(([id, t]) => `<a href="#${id}" data-id="${id}">${t}</a>`).join('');
+}
+$('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); renderNav(); };
+
+// ----- form
+function renderForm() {
+  if (!mustReport()) return;
+  const st = S.state, m = me();
+  const editing = S.editing;
+  const date = editing ? editing.date : st.today;
+  $('#formTitle').firstChild.textContent = editing ? `Edit laporan ${fmtID(date)} ` : 'Isi laporan hari ini ';
+  $('#formDate').textContent = editing ? '' : fmtID(st.today);
+  $('#fSubmit').textContent = editing ? 'Simpan perbaikan' : (st.reports.some(r => r.memberId === m.id && r.date === st.today) ? 'Perbarui laporan hari ini' : 'Kirim laporan');
+  $('#fCancel').classList.toggle('hidden', !editing);
+  const kp = st.myKpis || [];
+  $('#fKpiWrap').classList.toggle('hidden', !kp.length);
+  if ($('#fKpis').dataset.role !== m.role) {
+    $('#fKpis').innerHTML = kp.map(k => `<label class="f">${esc(k.label)}<input type="text" inputmode="numeric" data-kpi="${esc(k.key)}" placeholder="–"></label>`).join('');
+    $('#fKpis').dataset.role = m.role;
+  }
+  const progs = st.settings.programs || [];
+  $('#fProgramWrap').classList.toggle('hidden', !progs.length);
+  $('#fProgram').innerHTML = '<option value="">—</option>' + progs.map(p => `<option>${esc(p)}</option>`).join('');
+  if (!editing && !$('#formReport').dataset.dirty) {
+    const mine = st.reports.find(r => r.memberId === m.id && r.date === st.today);
+    if (mine) fillForm(mine); else $('#fCode').value = (st.nextCode || '') + ' (berikutnya)';
+  }
+}
+function fillForm(r) {
+  $('#fStatus').value = r.status; $('#fActivity').value = r.activity || ''; $('#fMetrics').value = r.metrics || ''; $('#fBlocker').value = r.blocker || ''; $('#fTomorrow').value = r.tomorrow || '';
+  $('#fHours').value = r.hours == null ? '' : r.hours; $('#fProgram').value = r.program || ''; $('#fCode').value = r.code || '';
+  $$('#fKpis input').forEach(i => { const v = (r.kpi || {})[i.dataset.kpi]; i.value = v == null ? '' : fmtN(v); });
+  setCap(r.capacity || null);
+}
+function setCap(v) { S.cap = v; $$('#fCaps button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+$$('#fCaps button').forEach(b => b.onclick = () => setCap(S.cap === b.dataset.v ? null : b.dataset.v));
+$('#formReport').addEventListener('input', () => { $('#formReport').dataset.dirty = '1'; });
+$('#formReport').onsubmit = async e => {
+  e.preventDefault(); showErr($('#fErr'), '');
+  const kpi = {}; $$('#fKpis input').forEach(i => kpi[i.dataset.kpi] = i.value);
+  const body = { date: S.editing ? S.editing.date : S.state.today, status: $('#fStatus').value, activity: $('#fActivity').value, kpi, metrics: $('#fMetrics').value, blocker: $('#fBlocker').value, tomorrow: $('#fTomorrow').value, capacity: S.cap, hours: $('#fHours').value, program: $('#fProgram').value };
+  $('#fSubmit').disabled = true;
+  try {
+    const r = await api('/reports', {method:'POST', body});
+    toast((r.edited ? 'Perbaikan tersimpan · ' : 'Laporan terkirim · ') + r.report.code);
+    delete $('#formReport').dataset.dirty; S.editing = null; await load();
+  } catch (err) { showErr($('#fErr'), err.message); } finally { $('#fSubmit').disabled = false; }
+};
+$('#fCancel').onclick = () => { S.editing = null; delete $('#formReport').dataset.dirty; $('#formReport').reset(); setCap(null); render(); };
+function startEdit(r) { S.editing = {date: r.date}; delete $('#formReport').dataset.dirty; renderForm(); fillForm(r); $('#sec-form').scrollIntoView({behavior:'smooth'}); }
+$('#fab').onclick = () => $('#sec-form').scrollIntoView({behavior:'smooth'});
+
+// ----- status
+function renderStatus() {
+  const st = S.state, s = st.status;
+  $('#statusDate').textContent = fmtID(st.today);
+  const tiles = [
+    [s.filled, 'Sudah mengisi', `dari ${s.total} anggota wajib lapor`, 'ok'],
+    [s.missing, 'Belum mengisi', s.missing ? 'kejar sebelum batas' : 'semua sudah 🎉', s.missing ? 'warn' : 'ok'],
+    [s.ontrack, 'On track', '', 'ok'],
+    [s.delayBlocked, 'Delay / Blocked', s.delayBlocked ? 'perlu perhatian Leader' : '', s.delayBlocked ? 'warn' : '']];
+  $('#statusTiles').innerHTML = tiles.map(([n, l, sub, cls]) => `<div class="tile ${cls}"><div class="n">${n}</div><div class="l">${l}</div><div class="s">${esc(sub)}</div></div>`).join('');
+  $('#statusChips').innerHTML = `<div class="chips">${s.missingMembers.map(m => `<span class="chip bad">${esc(m.name)}</span>`).join('')}${s.onLeave.map(m => `<span class="chip lv">${esc(m.name)} · cuti</span>`).join('')}${s.filledMembers.map(m => `<span class="chip ok">${esc(m.name)}</span>`).join('')}</div>`;
+  const pct = s.total ? Math.round(100 * s.filled / s.total) : 0;
+  $('#statusLine').textContent = s.total ? `${pct}% tim sudah melapor hari ini${st.now >= st.settings.deadline ? ' — batas waktu sudah lewat' : ' — batas ' + st.settings.deadline.replace(':', '.') + ' WIB'}.` : 'Belum ada anggota wajib lapor.';
+}
+
+// ----- blockers
+function renderBlockers() {
+  const st = S.state, names = Object.fromEntries(st.team.map(m => [m.id, m.name]));
+  const open = st.blockersOpen || [];
+  $('#blockerCount').textContent = open.length ? `${open.length} tiket` : '';
+  const age = b => Math.round((pd(st.today) - pd(b.openedDate)) / 864e5);
+  $('#blockerList').innerHTML = open.length ? open.map(b => { const d = age(b), old = d >= 3; const can = priv() || b.memberId === A().id;
+    return `<div class="blk ${old ? 'old' : ''}"><div class="row spread"><b>${esc(names[b.memberId] || b.memberId)}</b><span class="age ${old ? 'old' : ''}">${d} hari</span></div><div>${esc(b.text)}</div><div class="row" style="margin-top:6px"><span class="tiny muted">sejak ${fmtID(b.openedDate, true)}</span>${can ? `<button class="btn sm sec" data-resolve="${b.id}" type="button">Selesai</button>` : ''}</div></div>`; }).join('')
+    : (isMember() || priv() ? '<p class="muted small">Tidak ada blocker terbuka 👍</p>' : '<p class="muted small">Masuk untuk melihat blocker.</p>');
+  $$('[data-resolve]').forEach(b => b.onclick = async () => { const note = prompt('Catatan penyelesaian (opsional):') ?? null; if (note === null) return; try { await api(`/blockers/${b.dataset.resolve}/resolve`, {method:'POST', body:{note}}); toast('Blocker ditandai selesai'); load(); } catch (e) { toast(e.message, true); } });
+  const done = st.blockersDone || [];
+  $('#blockerDoneWrap').classList.toggle('hidden', !done.length);
+  $('#blockerDone').innerHTML = done.map(b => `<div class="blk" style="border-left-color:var(--ok)"><div class="row spread"><b>${esc(names[b.memberId] || '')}</b><span class="tiny muted">selesai ${esc((b.resolvedAt || '').slice(0, 10))} · ${esc(b.resolvedBy || '')}</span></div><div>${esc(b.text)}</div>${b.note ? `<div class="small muted">Catatan: ${esc(b.note)}</div>` : ''}${priv() ? `<button class="btn sm ghost" data-reopen="${b.id}" type="button" style="margin-top:6px">Buka lagi</button>` : ''}</div>`).join('');
+  $$('[data-reopen]').forEach(b => b.onclick = async () => { try { await api(`/blockers/${b.dataset.reopen}/reopen`, {method:'POST'}); load(); } catch (e) { toast(e.message, true); } });
+}
+
+// ----- team reports + date bar
+function reportCard(r, opts = {}) {
+  const st = S.state, mine = r.memberId === A().id;
+  const canEdit = mine && mustReport() && !opts.archive && r.date >= addDays(st.today, -(st.settings.editWindowDays || 3));
+  const kpis = Object.entries(r.kpi || {}).map(([k, v]) => `<span class="pill g">${esc(S.meta.kpiLabels[k] || k)}: <b>${fmtN(v)}</b></span>`).join(' ');
+  return `<div class="rep ${mine ? 'me' : ''}"><div class="top"><span class="nm">${esc(r.name)}</span><span class="tiny muted">${esc(r.role)}</span><span class="code">${esc(r.code || '')}</span><span class="pill ${r.status}">${STATUS[r.status] || r.status}</span>${r.capacity ? `<span class="pill g">${CAP[r.capacity]}</span>` : ''}${r.hours != null ? `<span class="pill g">${fmtN(r.hours)} jam</span>` : ''}<span class="tiny muted" style="margin-left:auto">${hhmm(r.submittedAt)}${r.editedAt ? ' · diedit' : ''}</span></div>
+    <ul>${lines(r.activity).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+    ${kpis ? `<div class="chips">${kpis}</div>` : ''}${r.metrics ? `<div class="small muted">${esc(r.metrics)}</div>` : ''}
+    ${r.program ? `<div class="lbl">Program</div><div class="small">${esc(r.program)}</div>` : ''}
+    ${r.blocker ? `<div class="lbl">Blocker</div><div class="small" style="color:var(--bad)">${esc(r.blocker)}</div>` : ''}
+    ${r.tomorrow ? `<div class="lbl">Rencana besok</div><ul class="small">${lines(r.tomorrow).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+    <div class="row" style="margin-top:6px">${canEdit ? `<button class="btn sm ghost" data-edit="${esc(r.id)}" type="button">Edit</button>` : ''}${priv() ? `<button class="btn sm ghost" data-window="${esc(r.memberId)}" type="button">3 hari terakhir</button>` : ''}</div></div>`;
+}
+function addDays(iso, n) { const d = pd(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function renderTeam() {
+  const st = S.state, archive = st.date !== st.today;
+  $('#teamDate').textContent = fmtID(st.date);
+  const bar = $('#dateBar'); bar.classList.toggle('hidden', !priv());
+  if (priv()) {
+    bar.innerHTML = st.quickDates.map(q => `<button type="button" data-date="${q.date}" class="${q.date === st.date ? 'on' : ''}">${q.label}<small>${esc(q.sub)}</small></button>`).join('') + `<input type="date" id="datePick" max="${st.today}" value="${st.date}" aria-label="Tanggal lain">`;
+    $$('#dateBar button').forEach(b => b.onclick = () => setDate(b.dataset.date));
+    $('#datePick').onchange = e => { if (e.target.value) setDate(e.target.value); };
+  }
+  $('#teamBanner').classList.toggle('hidden', !archive);
+  $('#teamBanner').textContent = archive ? `Laporan tanggal ${fmtID(st.date)} (arsip, hanya dibaca)` : '';
+  $('#btnTeamCsv').classList.toggle('hidden', !priv());
+  $('#btnTeamCsv').onclick = () => download(`/api/export?from=${st.date}&to=${st.date}`);
+  const roles = Array.from(new Set(st.team.filter(m => m.active && m.mustReport).map(m => m.role))).sort();
+  const f = $('#teamFilter'); const cur = S.filter; f.innerHTML = '<option value="">Semua fungsi</option>' + roles.map(r => `<option ${r === cur ? 'selected' : ''}>${esc(r)}</option>`).join(''); f.onchange = () => { S.filter = f.value; renderTeam(); };
+  const reps = st.reports.filter(r => !S.filter || r.role === S.filter);
+  let html = reps.map(r => reportCard(r, {archive})).join('');
+  if (isMember() || priv()) {
+    const status = archive ? st.statusForDate : st.status;
+    const filledIds = new Set(st.reports.map(r => r.memberId));
+    const missing = st.team.filter(m => m.active && m.mustReport && !filledIds.has(m.id) && (!S.filter || m.role === S.filter));
+    const leaveIds = new Set((status ? status.onLeave : []).map(m => m.id));
+    html += missing.map(m => { const joinedAfter = (m.createdAt || '').slice(0, 10) > st.date; const lbl = leaveIds.has(m.id) ? 'Cuti / izin' : joinedAfter ? 'Belum bergabung' : (archive || st.now >= st.settings.deadline ? 'Tidak lapor' : 'Belum mengisi');
+      return `<div class="rep empty"><div class="top"><span class="nm">${esc(m.name)}</span><span class="tiny">${esc(m.role)}</span><span class="pill g" style="margin-left:auto">${lbl}</span>${priv() ? `<button class="btn sm ghost" data-window="${esc(m.id)}" type="button">3 hari terakhir</button>` : ''}</div></div>`; }).join('');
+  } else if (!reps.length) html = '<p class="muted small">Belum ada laporan.</p>';
+  if (!st.isWorkday && !reps.length) html = '<p class="muted small">Bukan hari kerja.</p>' + html;
+  $('#teamList').innerHTML = html || '<p class="muted small">Belum ada laporan untuk tanggal ini.</p>';
+}
+async function setDate(d) { S.date = d; try { await load(); } catch (e) { toast(e.message, true); S.date = S.state.today; } }
+
+// ----- member 3-day drawer
+async function openWindow(mid) {
+  let w; try { w = await api(`/members/${mid}/window?days=3`); } catch (e) { return toast(e.message, true); }
+  const cols = w.columns.map(c => { const r = c.report; const stLbl = {leave:'Cuti / izin', na:'Belum bergabung', pending:'Belum mengisi', missed:'Tidak lapor'}[c.state];
+    return `<div class="col"><h4>${esc(c.label)} ${c.date === S.state.today ? '<span class="pill red">hari ini</span>' : ''}</h4>${r ? `<div class="row"><span class="code">${esc(r.code)}</span><span class="pill ${r.status}">${STATUS[r.status]}</span>${r.capacity ? `<span class="pill g">${CAP[r.capacity]}</span>` : ''}<span class="tiny muted">${hhmm(r.submittedAt)}</span></div><ul class="small">${lines(r.activity).map(l => `<li>${esc(l)}</li>`).join('')}</ul>${r.blocker ? `<div class="small" style="color:var(--bad)">Blocker: ${esc(r.blocker)}</div>` : ''}${r.tomorrow ? `<div class="lbl">Rencana besok</div><ul class="plan">${(c.plan.length ? c.plan : lines(r.tomorrow).map(t => ({text:t}))).map(p => `<li class="${p.done === true ? 'ok' : p.done === false ? 'no' : ''}">${esc(p.text)}</li>`).join('')}</ul>` : ''}` : `<p class="muted small">${stLbl || '—'}</p>`}</div>`; }).join('');
+  openDrawer(`<div class="row spread"><h2>${esc(w.member.name)} <span class="sub">${esc(w.member.role)}</span></h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div><p class="small muted">Tiga hari kerja terakhir. ✓ rencana muncul di laporan hari berikutnya · ⚠ tidak muncul. <b>Rencana terlaksana ${w.planDone}/${w.planTotal}</b></p><div class="cols3">${cols}</div>`);
+}
+function openDrawer(html) { $('#drawer').innerHTML = `<div class="drawer-bg" id="drawerBg"><div class="drawer">${html}</div></div>`; $('#drawerBg').onclick = e => { if (e.target.id === 'drawerBg') closeDrawer(); }; const c = $('#drawerClose'); if (c) c.onclick = closeDrawer; document.body.style.overflow = 'hidden'; }
+function closeDrawer() { $('#drawer').innerHTML = ''; document.body.style.overflow = ''; }
+
+// ----- grid 7
+function renderGrid() {
+  const g = S.state.grid;
+  const rows = g.rows.filter(r => !S.filter || S.state.team.find(m => m.id === r.memberId && m.role === S.filter));
+  const el = $('#grid7'); el.style.gridTemplateColumns = `minmax(110px,1fr) repeat(7,34px) 60px`;
+  el.innerHTML = `<div></div>${g.days.map(d => `<div class="hd">${fmtID(d, true).slice(0, 3)}<br>${d.slice(8)}</div>`).join('')}<div class="hd">hari</div>` +
+    rows.map(r => `<div class="nm ${r.memberId === A().id ? 'red' : ''}">${esc(r.name)}</div>${r.cells.map(c => `<div class="dot ${c}" title="${c}"></div>`).join('')}<div class="tiny muted" style="text-align:center">${r.filled}/${r.due}</div>`).join('');
+}
+
+// ----- trends
+function renderTrends() {
+  const t = S.state.trends, mobile = window.innerWidth < 720, wk = mobile ? t.weeks.slice(-4) : t.weeks, off = t.weeks.length - wk.length;
+  if (!t.rows.length) { $('#trends').innerHTML = '<p class="muted small">Belum ada data KPI.</p>'; return; }
+  let h = `<table class="tbl"><tr><th>Fungsi</th><th>KPI</th>${wk.map((w, i) => `<th class="${i === wk.length - 1 ? 'red' : ''}" style="text-align:right">${w.slice(5)}</th>`).join('')}</tr>`;
+  for (const r of t.rows) {
+    h += `<tr><td><b>${esc(r.role)}</b></td><td>Laporan</td>${r.reports.slice(off).map(v => `<td style="text-align:right">${v}</td>`).join('')}</tr>`;
+    for (const k of r.kpis) h += `<tr><td></td><td>${esc(k.label)}</td>${k.values.slice(off).map((v, i) => `<td style="text-align:right;${i === wk.length - 1 ? 'background:var(--tint);font-weight:700' : ''}">${fmtN(v)}</td>`).join('')}</tr>`;
+  }
+  $('#trends').innerHTML = h + '</table>';
+}
+
+// ----- ranking
+async function renderRanking() {
+  let data; try { data = await api('/ranking?days=' + S.rankDays); } catch (e) { return; }
+  const rows = data.ranking;
+  $('#rankNote').classList.toggle('hidden', !data.limited);
+  $('#rankNote').textContent = 'Anggota melihat 3 teratas dan posisi sendiri. Peringkat lengkap tersedia untuk Leader & Manager.' + (data.scoreStartDate ? ` Dihitung sejak ${fmtID(data.scoreStartDate, true)}.` : '');
+  if (!rows.length) { $('#ranking').innerHTML = '<p class="muted small">Belum ada data.</p>'; return; }
+  $('#ranking').innerHTML = `<table class="tbl"><tr><th>#</th><th>Nama</th><th>Terisi</th><th>%</th><th>Tepat waktu</th><th>Streak</th><th>Rata-rata kirim</th><th>Terlewat</th></tr>` + rows.map(r => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td><b>${r.rank}</b></td><td><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari kerja</span></td><td><b>${r.pct}%</b></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`).join('') + '</table>';
+}
+$$('[data-rdays]').forEach(b => b.onclick = () => { S.rankDays = +b.dataset.rdays; $$('[data-rdays]').forEach(x => x.classList.toggle('on', x === b)); renderRanking(); });
+
+// ----- workload
+function renderWorkload() {
+  const w = S.state.workload; if (!w) return;
+  const cls = l => ({Longgar:'L', Seimbang:'S', Padat:'P', Overload:'O'}[l] || '');
+  if (w.summary) {
+    const s = w.summary;
+    $('#workloadSummary').innerHTML = `<div class="tiles"><div class="tile"><div class="n">${s.teamAvg ?? '–'}</div><div class="l">Rata-rata tim</div><div class="s">${s.teamAvgPrev != null ? 'minggu lalu ' + s.teamAvgPrev : ''}</div></div><div class="tile"><div class="n" style="color:var(--bad)">${s.counts.Overload}</div><div class="l">Overload</div><div class="s">${s.counts.Padat} padat</div></div><div class="tile ok"><div class="n">${s.counts.Seimbang}</div><div class="l">Seimbang</div><div class="s">${s.counts.Longgar} longgar</div></div><div class="tile"><div class="n" style="font-size:1rem;line-height:1.3">${s.attention.length ? s.attention.map(a => esc(a.name)).join(', ') : '—'}</div><div class="l">Perlu perhatian</div><div class="s">${s.available.length ? 'Kapasitas tersedia: ' + s.available.map(a => esc(a.name)).join(', ') : ''}</div></div></div>`;
+  } else $('#workloadSummary').innerHTML = '<p class="small muted">Skor beban kerja Anda per minggu. Isi kapasitas & jam kerja setiap hari agar akurat.</p>';
+  const rows = w.rows.filter(r => !S.filter || r.role === S.filter);
+  $('#heatmap').innerHTML = `<tr><th>Nama</th>${w.weeks.map((k, i) => `<th style="text-align:center">${k.slice(5)}</th>`).join('')}</tr>` + rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}${r.overloadStreak >= 2 ? ' · <span class="red b">' + r.overloadStreak + ' mgg padat+</span>' : ''}</div></td>${r.cells.map((c, i) => `<td class="c ${cls(c.label)} ${i === r.cells.length - 1 ? 'cur' : ''}" data-wl="${esc(r.memberId)}|${i}">${c.score == null ? '·' : c.score + (c.estimasi ? '<i class="tiny"> est.</i>' : '')}</td>`).join('')}</tr>`).join('');
+  $$('[data-wl]').forEach(td => td.onclick = () => { const [mid, i] = td.dataset.wl.split('|'); const r = w.rows.find(x => x.memberId === mid); const c = r.cells[+i]; if (c.score == null) return;
+    const sg = c.signals || {}; const L = {perceived:'Kapasitas (dasar)', hours:'Jam kerja', delay:'Delay/Blocked', late:'Kirim malam', relItems:'Volume vs median fungsi', carryover:'Rencana terbawa'};
+    openDrawer(`<div class="row spread"><h2>${esc(r.name)} <span class="sub">${esc(c.week)}</span></h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div><div class="tiles"><div class="tile"><div class="n">${c.score}</div><div class="l">${c.label}${c.estimasi ? ' (estimasi)' : ''}</div><div class="s">${c.n} laporan · kapasitas diisi ${c.capacityDays || 0} hari${c.avgHours != null ? ' · rata-rata ' + c.avgHours + ' jam' : ''}</div></div></div><table class="tbl"><tr><th>Sinyal</th><th style="text-align:right">Poin</th></tr>${Object.entries(sg).map(([k, v]) => `<tr><td>${L[k] || k}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join('')}${c.penalty ? `<tr><td>Blocker terbuka &gt; 3 hari</td><td style="text-align:right"><b>+${c.penalty}</b></td></tr>` : ''}</table><p class="small muted" style="margin-top:10px">Skor = dasar kapasitas (Longgar 15 · Pas 40 · Padat 65 · Overload 90; 40 bila tidak diisi) + sinyal laporan. Tindak lanjuti dengan percakapan, bukan otomatis.</p>`); });
+}
+
+// ----- mine
+async function loadMine() {
+  let d; try { d = await api('/reports/mine?days=' + S.mineDays); } catch (e) { return; }
+  const s = d.stats || {};
+  $('#mineTiles').innerHTML = [[`${s.filled || 0}/${s.due || 0}`, 'Hari terisi'], [(s.pct || 0) + '%', 'Kedisiplinan'], [(s.onTimePct || 0) + '%', 'Tepat waktu'], [(s.streak || 0) + '🔥', 'Streak'], [s.delayBlocked || 0, 'Delay / Blocked'], [d.leaveDays, 'Hari cuti']].concat(d.kpiTotals.map(k => [fmtN(k.value), k.label])).map(([n, l]) => `<div class="tile"><div class="n" style="font-size:1.3rem">${n}</div><div class="l">${esc(l)}</div></div>`).join('');
+  $('#mineList').innerHTML = d.reports.length ? d.reports.map(r => reportCard(r)).join('') : '<p class="muted small">Belum ada laporan.</p>';
+  S.mine = d.reports;
+}
+$$('#sec-mine [data-days]').forEach(b => b.onclick = () => { S.mineDays = +b.dataset.days; $$('#sec-mine [data-days]').forEach(x => x.classList.toggle('on', x === b)); loadMine(); });
+$('#btnMyCsv').onclick = () => { const t = S.state.today; download(`/api/export?from=${addDays(t, -(S.mineDays - 1))}&to=${t}`); };
+async function download(url) { try { const r = await fetch(url, {headers:{Authorization:'Bearer ' + S.token}}); if (!r.ok) throw new Error('Gagal mengunduh'); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'export'; a.click(); } catch (e) { toast(e.message, true); } }
+
+// ----- panel
+function renderPanel() {
+  const st = S.state, s = st.settings;
+  if (!$('#formSettings').dataset.dirty) {
+    $('#sDeadline').value = s.deadline; $('#sPre').value = s.preReminderTime || ''; $('#sAdmin').value = s.adminReminderTime || ''; $('#sTeam').value = s.teamReminderTime || ''; $('#sWeekDay').value = s.weeklyRecapDay; $('#sWeekTime').value = s.weeklyRecapTime || ''; $('#sAdminEmail').value = s.adminEmail || ''; $('#sPrograms').value = (s.programs || []).join('\n');
+    $('#sWorkDays').innerHTML = DAYS.map((d, i) => `<label class="chip"><input type="checkbox" value="${i + 1}" ${(s.workDays || []).includes(i + 1) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
+  }
+  $('#rsDate').value = $('#rsDate').value || st.today; $('#rsInfo').textContent = s.scoreStartDate ? `Penilaian saat ini dihitung sejak ${fmtID(s.scoreStartDate)}.` : 'Penilaian dihitung sejak tanggal bergabung masing-masing anggota.';
+  const opts = st.team.filter(m => m.active).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  $('#xMember').innerHTML = '<option value="">Semua anggota</option>' + opts; $('#lMember').innerHTML = '<option value="">Anggota…</option>' + opts;
+  $('#lType').innerHTML = S.meta.leaveTypes.map(t => `<option>${t}</option>`).join('');
+  if (!$('#xFrom').value) { $('#xFrom').value = addDays(st.today, -29); $('#xTo').value = st.today; }
+  const names = Object.fromEntries(st.team.map(m => [m.id, m.name]));
+  $('#leaveList').innerHTML = (st.leaves || []).filter(l => l.to >= addDays(st.today, -30)).sort((a, b) => b.from.localeCompare(a.from)).map(l => `<div class="row small" style="border-bottom:1px solid var(--line);padding:4px 0"><b>${esc(names[l.memberId] || l.memberId)}</b> ${esc(l.type)} ${fmtID(l.from, true)}${l.to !== l.from ? ' – ' + fmtID(l.to, true) : ''} ${l.note ? '<span class="muted">· ' + esc(l.note) + '</span>' : ''}<button class="btn sm ghost" data-delleave="${l.id}" type="button" style="margin-left:auto">Hapus</button></div>`).join('') || '<p class="muted small">Tidak ada cuti/izin 30 hari terakhir.</p>';
+  $$('[data-delleave]').forEach(b => b.onclick = async () => { if (!confirm('Hapus entri cuti ini?')) return; try { await api('/leaves/' + b.dataset.delleave, {method:'DELETE'}); load(); } catch (e) { toast(e.message, true); } });
+  // members
+  const team = st.team.slice().sort((a, b) => (a.active === b.active ? a.name.localeCompare(b.name) : a.active ? -1 : 1));
+  $('#memberCount').textContent = `${team.filter(m => m.active).length} aktif`;
+  $('#memberList').innerHTML = team.map(m => `<div class="member" data-mid="${esc(m.id)}" style="${m.active ? '' : 'opacity:.6'}">
+    <div class="grid2"><input type="text" value="${esc(m.name)}" data-f="name" placeholder="Nama"><select data-f="role">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+    <div class="grid2"><input type="email" value="${esc(m.email || '')}" data-f="email" placeholder="Email"><input type="text" value="${esc(m.phone || '')}" data-f="phone" placeholder="No. WhatsApp (opsional)"></div>
+    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
+    <span style="margin-left:auto" class="row"><button class="btn sm" data-act="save" type="button">Simpan</button><button class="btn sm ghost" data-act="must" type="button">${m.mustReport ? 'Pantau saja' : 'Wajib lapor'}</button><button class="btn sm ghost" data-act="active" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" data-act="pin" type="button">Reset PIN</button></span></div></div>`).join('');
+  $$('.member [data-act]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.member'), mid = box.dataset.mid, m = st.team.find(x => x.id === mid), act = b.dataset.act; let body = {};
+    if (act === 'save') { body = {}; $$('[data-f]', box).forEach(i => body[i.dataset.f] = i.value); }
+    if (act === 'must') body = {mustReport: !m.mustReport};
+    if (act === 'active') { if (!confirm(`${m.active ? 'Nonaktifkan' : 'Aktifkan'} ${m.name}?`)) return; body = {active: !m.active}; }
+    if (act === 'pin') { if (!confirm(`Reset PIN ${m.name}? PIN yang diketik saat masuk berikutnya menjadi PIN baru.`)) return; body = {resetPin: true}; }
+    try { await api('/members/' + mid, {method:'PUT', body}); toast('Tersimpan'); load(); } catch (e) { toast(e.message, true); }
+  });
+  $('#reminderLogs').innerHTML = '<div class="small b">Log pengingat 7 hari</div>' + ((st.reminderLogs || []).map(l => `<div class="log">${esc(l.date)} · ${esc(l.slot)} · ${l.count} email${l.manual ? ' (manual)' : ''}</div>`).join('') || '<div class="log">belum ada</div>');
+  $('#auditLogs').innerHTML = '<div class="small b">Riwayat perubahan</div>' + ((st.auditLogs || []).map(l => `<div class="log">${esc((l.at || '').slice(0, 16).replace('T', ' '))} · ${esc(l.actor)} · ${esc(l.action)}: ${esc(l.detail)}</div>`).join('') || '<div class="log">belum ada</div>');
+}
+$('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
+$('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');
+  const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value)};
+  if ($('#sPanelPin').value) body.panelPin = $('#sPanelPin').value;
+  try { await api('/settings', {method:'PUT', body}); delete $('#formSettings').dataset.dirty; $('#sPanelPin').value = ''; toast('Pengaturan tersimpan'); load(); } catch (err) { showErr($('#sErr'), err.message); } };
+$$('[data-job]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/jobs/${b.dataset.job}/run`, {method:'POST'}); toast(r.file ? 'Backup: ' + r.file : `Terkirim ke ${r.sent} penerima`); load(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } });
+$('#formExport').onsubmit = e => { e.preventDefault(); download(`/api/export?from=${$('#xFrom').value}&to=${$('#xTo').value}${$('#xMember').value ? '&memberId=' + $('#xMember').value : ''}`); };
+$('#formLeave').onsubmit = async e => { e.preventDefault(); try { await api('/leaves', {method:'POST', body:{memberId: $('#lMember').value, from: $('#lFrom').value, to: $('#lTo').value || $('#lFrom').value, type: $('#lType').value, note: $('#lNote').value}}); toast('Cuti ditambahkan'); $('#lNote').value = ''; load(); } catch (err) { toast(err.message, true); } };
+$('#formReset').onsubmit = async e => { e.preventDefault(); const del = $('#rsDelete').checked; if (!confirm(`Reset penilaian mulai ${fmtID($('#rsDate').value)}?${del ? ' Laporan sebelum tanggal ini akan DIHAPUS (backup dibuat otomatis).' : ''}`)) return;
+  try { const r = await api('/reset-scoring', {method:'POST', body:{scoreStartDate: $('#rsDate').value, deleteBefore: del}}); toast(del ? `Reset selesai · ${r.deleted.reports} laporan dihapus` : 'Tanggal mulai penilaian tersimpan'); load(); } catch (err) { toast(err.message, true); } };
+$('#btnBackupDl').onclick = e => { e.preventDefault(); download('/api/backup'); };
+$('#btnImport').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const data = JSON.parse(await f.text()); if (!confirm(`Impor ${(data.members || []).length} anggota dan ${(data.reports || []).length} laporan? Data yang sudah ada tidak ditimpa.`)) return; const r = await api('/import', {method:'POST', body:{data}}); toast(`Impor: ${r.members} anggota, ${r.reports} laporan`); load(); } catch (err) { toast(err.message, true); } e.target.value = ''; };
+$('#btnSample').onclick = async () => { if (!confirm('Isi data contoh? Hanya berjalan bila database kosong.')) return; try { const r = await api('/sample-data', {method:'POST'}); toast(r.ok ? `Data contoh terisi (PIN semua: ${r.pin})` : r.msg, !r.ok); load(); } catch (e) { toast(e.message, true); } };
+
+// delegated clicks for report cards (team, mine, drawer)
+document.addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { const r = (S.state.reports.concat(S.mine || [])).find(x => x.id === ed.dataset.edit); if (r) startEdit(r); return; }
+  const w = e.target.closest('[data-window]'); if (w) openWindow(w.dataset.window);
+});
+// nav highlight + resize
+const io = new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting) $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.id === x.target.id)); }); }, {rootMargin:'-40% 0px -55% 0px'});
+$$('.sec').forEach(s => io.observe(s));
+window.addEventListener('resize', () => { if (S.state) { renderTrends(); $('#fab').classList.toggle('hidden', window.innerWidth >= 720 || !mustReport() || S.state.reports.some(r => r.memberId === A().id && r.date === S.state.today)); } });
+new IntersectionObserver(es => { es.forEach(x => { if (x.isIntersecting && mustReport()) $('#fab').classList.add('hidden'); else if (S.state && window.innerWidth < 720 && mustReport() && !S.state.reports.some(r => r.memberId === A().id && r.date === S.state.today)) $('#fab').classList.remove('hidden'); }); }).observe($('#sec-form'));
+
+boot().catch(e => { toast('Gagal memuat: ' + e.message, true); showLogin(); });
+})();
