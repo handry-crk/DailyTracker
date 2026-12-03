@@ -248,3 +248,18 @@ summary{cursor:pointer;font-weight:700}
 .wg-ex-p{font-weight:800;margin-bottom:4px}
 .wg-ex-a{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px;font-size:.8rem;padding:5px 0;border-top:1px dashed var(--line)}
 @media(max-width:719px){.wg-steps{grid-template-columns:1fr}.wg-grid{grid-template-columns:1fr}.wg-ex-a{grid-template-columns:1fr}.wg-table th:last-child,.wg-table td:last-child{display:none}}
+
+/* login: bouncing cimol + rotating quotes */
+.quote-card{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,#fff,var(--tint));border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin:0 0 12px;box-shadow:var(--shadow)}
+.cimol{position:relative;width:64px;height:64px;flex:none}
+.cimol .ball{position:absolute;left:50%;bottom:14px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd9a8,#e59a3c 70%);box-shadow:inset -2px -3px 0 rgba(0,0,0,.08);animation:bounce 1.6s cubic-bezier(.3,0,.2,1) infinite}
+.cimol .b2{animation-delay:.25s;margin-left:-26px;width:18px;height:18px}
+.cimol .b3{animation-delay:.5s;margin-left:6px;width:18px;height:18px}
+.cimol .shadow{position:absolute;left:50%;bottom:8px;width:44px;height:7px;margin-left:-22px;border-radius:50%;background:rgba(31,26,26,.12);animation:shadow 1.6s cubic-bezier(.3,0,.2,1) infinite}
+@keyframes bounce{0%,100%{transform:translateY(0) scale(1.05,.95)}35%{transform:translateY(-26px) scale(.95,1.05)}50%{transform:translateY(-28px)}}
+@keyframes shadow{0%,100%{transform:scaleX(1);opacity:.9}50%{transform:scaleX(.6);opacity:.4}}
+.qtext p{margin:0;font-weight:700;font-size:.95rem;line-height:1.35;animation:qin .5s ease}
+.qtext p.out{animation:qout .35s ease forwards}
+@keyframes qin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes qout{to{opacity:0;transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){.cimol .ball,.cimol .shadow,.qtext p{animation:none}}

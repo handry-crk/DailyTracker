@@ -29,6 +29,38 @@ async function api(path, opt = {}) {
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), bad ? 5000 : 3000); }
 function showErr(el, msg) { el.textContent = msg; el.classList.toggle('hidden', !msg); }
 
+// ---------------------------------------------------------------- login quotes
+const QUOTES = [
+  ['Brand yang kuat itu kayak cimol: kenyal di luar, konsisten di dalam.', 'Filsafat cimol'],
+  ['Konten yang bagus tidak perlu kuah banyak — cukup pedas di poin pentingnya.', 'Dapur konten'],
+  ['Engagement rendah? Mungkin captionnya kurang bojot.', 'Diagnosa tim socmed'],
+  ['Laporan harian: 5 menit hari ini, 0 menit panik saat rekap bulanan.', 'Matematika sederhana'],
+  ['Pelanggan tidak membeli cimol. Mereka membeli alasan untuk jajan jam 4 sore.', 'Insight jajan'],
+  ['KPI itu bukan untuk ditakuti — ia cuma cimol yang belum digoreng.', 'KOL Lead, mungkin'],
+  ['Brief yang jelas menghemat tiga revisi dan satu persahabatan.', 'Creative Production'],
+  ['Kalau semua on track, cek lagi: mungkin ada yang belum lapor.', 'Hukum dashboard'],
+  ['Marketing tanpa data itu seperti cimol tanpa bumbu: tetap bisa dimakan, tapi kenapa?', 'Analis dadakan'],
+  ['Tren datang dan pergi. Yang tinggal adalah pelanggan yang ingat rasanya.', 'Brand strategist'],
+  ['Satu posting viral tidak membangun brand. Tiga ratus posting konsisten, iya.', 'Kalender konten'],
+  ['Blocker yang ditulis hari ini adalah meeting yang tidak perlu besok.', 'Hukum blocker'],
+  ['Reach itu angka. Antrean di gerobak itu bukti.', 'Channel development'],
+  ['Pelanggan setia itu dibuat dari janji kecil yang ditepati setiap hari.', 'CRM'],
+  ['Promo bagus menjawab "kenapa sekarang", bukan cuma "berapa diskonnya".', 'Promo & Partnership'],
+  ['Jawab chat dalam 5 menit, dapat review bintang lima; jawab besok, dapat cerita di grup.', 'Customer Service'],
+  ['Iklan terbaik adalah bumbu: tidak terlihat, tapi semua nanya resepnya.', 'Advertiser'],
+  ['Hari ini padat? Catat "Padat". Leader tidak bisa menata yang tidak ditulis.', 'Pengingat ramah'],
+  ['Marketplace itu rak toko 24 jam; foto produknya adalah lampu etalasenya.', 'Marketplace'],
+  ['Event sukses = 30% booth, 70% orang yang tersenyum di belakang booth.', 'Tim Event'],
+];
+function startQuotes() {
+  const el = $('#quoteText'), tag = $('#quoteTag'); if (!el) return;
+  let i = Math.floor(Math.random() * QUOTES.length);
+  const show = () => { el.classList.remove('out'); el.textContent = QUOTES[i][0]; tag.textContent = '— ' + QUOTES[i][1]; };
+  show();
+  clearInterval(S.quoteTimer);
+  S.quoteTimer = setInterval(() => { el.classList.add('out'); setTimeout(() => { i = (i + 1) % QUOTES.length; show(); }, 350); }, 7000);
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   S.meta = await api('/meta');
@@ -39,8 +71,8 @@ async function boot() {
   }
   showLogin();
 }
-function showLogin() { $('#viewLogin').classList.remove('hidden'); $('#viewApp').classList.add('hidden'); $('#userBox').classList.add('hidden'); $('#fab').classList.add('hidden'); }
-function showApp() { $('#viewLogin').classList.add('hidden'); $('#viewApp').classList.remove('hidden'); }
+function showLogin() { startQuotes(); if (S.meta) $('#hdrDate').textContent = fmtID(S.meta.today); $('#live').classList.add('hidden'); $('#viewLogin').classList.remove('hidden'); $('#viewApp').classList.add('hidden'); $('#userBox').classList.add('hidden'); $('#fab').classList.add('hidden'); }
+function showApp() { clearInterval(S.quoteTimer); $('#live').classList.remove('hidden'); $('#viewLogin').classList.add('hidden'); $('#viewApp').classList.remove('hidden'); }
 
 function fillLogin() {
   const sel = $('#loginMember'); sel.innerHTML = '<option value="">Pilih nama…</option>' + S.meta.members.map(m => `<option value="${esc(m.id)}" data-np="${m.needsPin ? 1 : 0}">${esc(m.name)} — ${esc(m.role)}</option>`).join('');
