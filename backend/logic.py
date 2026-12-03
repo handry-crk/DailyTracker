@@ -325,3 +325,52 @@ def workload(team, reports, blockers, leaves, settings, end_date, weeks=8):
 
 def kpi_fields_for(role):
     return [{"key": k, "label": l} for k, l in ROLE_KPIS.get(role, [])]
+
+
+def attention(team, reports, leaves, settings, today, now_hhmm, push_counts=None):
+    """Members needing Leader/Manager attention: low 7-day fill, consecutive misses, inactive (no login/seen), push not enabled."""
+    from .util import days_since
+    f = dict({"lowPct": 60, "missStreak": 3, "inactiveDays": 5}, **(settings.get("alerts") or {}))
+    work_days = settings.get("workDays", [1, 2, 3, 4, 5])
+    lmap = leave_map(leaves)
+    rk7 = {r["memberId"]: r for r in ranking(team, reports, leaves, settings, today, 7, today, now_hhmm)}
+    rk30 = {r["memberId"]: r for r in ranking(team, reports, leaves, settings, today, 30, today, now_hhmm)}
+    have = {(r["memberId"], r["date"]) for r in reports}
+    last_sub = {}
+    for r in reports:
+        ts = r.get("editedAt") or r.get("submittedAt") or ""
+        if ts > last_sub.get(r["memberId"], ""): last_sub[r["memberId"]] = ts
+    skip = bool((settings.get("fair") or {}).get("skipJoinDay", True))
+    out = []
+    for m in reporters(team):
+        if on_leave(lmap, m["id"], today): continue
+        reasons = []
+        r7 = rk7.get(m["id"]); r30 = rk30.get(m["id"])
+        # consecutive missed due days counting back from the last due day (today only if past deadline)
+        miss = 0; d = today
+        dl = minutes(settings.get("deadline", "21:00")) or 21 * 60
+        if (minutes(now_hhmm) or 0) < dl: d = add_days(d, -1)
+        start = member_start(m, skip)
+        checked = 0
+        while checked < 20 and d >= start and d >= (settings.get("scoreStartDate") or ""):
+            if is_workday(d, work_days) and not on_leave(lmap, m["id"], d):
+                checked += 1
+                if (m["id"], d) in have: break
+                miss += 1
+            d = add_days(d, -1)
+        if miss >= f["missStreak"]: reasons.append(f"{miss} hari kerja berturut tidak lapor")
+        if r7 and r7["due"] >= 3 and r7["pct"] < f["lowPct"]: reasons.append(f"7 hari: {r7['filled']}/{r7['due']} ({r7['pct']}%)")
+        elif r30 and r30["due"] >= 10 and r30["pct"] < f["lowPct"]: reasons.append(f"30 hari: {r30['filled']}/{r30['due']} ({r30['pct']}%)")
+        seen_ts = max([t for t in (m.get("lastSeenAt"), m.get("lastLoginAt"), last_sub.get(m["id"])) if t] or [""])
+        seen = days_since(seen_ts, today)
+        joined = days_since(m.get("createdAt"), today) or 0
+        if seen is None:
+            if joined >= f["inactiveDays"]: reasons.append("belum pernah membuka app")
+        elif seen >= f["inactiveDays"]: reasons.append(f"terakhir aktif {seen} hari lalu")
+        if reasons:
+            out.append({"memberId": m["id"], "name": m["name"], "role": m["role"], "reasons": reasons, "missStreak": miss,
+                        "pct7": r7["pct"] if r7 else None, "pct30": r30["pct"] if r30 else None,
+                        "lastSeenAt": seen_ts or None, "lastSeenDays": seen,
+                        "push": bool((push_counts or {}).get(m["id"]))})
+    out.sort(key=lambda x: (-x["missStreak"], x["pct7"] if x["pct7"] is not None else 101, x["name"]))
+    return {"rows": out, "params": f}

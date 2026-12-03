@@ -203,6 +203,7 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
     except Exception: raise ApiError("Tanggal tidak valid")
     if date > today: raise ApiError("Tanggal di masa depan")
     if date != today and not privileged(actor): raise ApiError("Hanya Leader/Manager yang bisa melihat laporan hari lain", 403)
+    if is_member(actor): await svc.touch(actor)
     team = await svc.team()
     leaves = await svc.db.find("leaves")
     blockers = await svc.db.find("blockers", None, sort=[("openedDate", 1)])
@@ -242,6 +243,7 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
         out["myKpis"] = logic.kpi_fields_for(actor["role"])
     if privileged(actor):
         out["workload"] = logic.workload(team, all_reps, blockers, leaves, s, date, 8)
+        out["attention"] = logic.attention(team, all_reps, leaves, s, today, hhmm_now(), out["pushCounts"])
         out["auditLogs"] = await svc.db.find("audit_logs", None, sort=[("at", -1)], limit=30)
         out["reminderLogs"] = await svc.db.find("reminder_logs", {"date": {"$gte": add_days(today, -7)}}, sort=[("sentAt", -1)], limit=40)
     elif is_member(actor):
@@ -377,7 +379,7 @@ async def put_member(member_id: str, p: dict, actor=Depends(actor_from)):
 @app.post("/api/jobs/{slot}/run")
 async def run_job(slot: str, actor=Depends(actor_from)):
     require_priv(actor)
-    fn = {"pre": jobs.pre_reminders, "daily": jobs.daily_recap, "morning": jobs.morning_reminders, "weekly": jobs.weekly_recap}.get(slot)
+    fn = {"pre": jobs.pre_reminders, "daily": jobs.daily_recap, "morning": jobs.morning_reminders, "weekly": jobs.weekly_recap, "alert": jobs.attention_alert}.get(slot)
     if slot == "backup":
         path = await svc.backup("manual"); return {"ok": True, "file": os.path.basename(path)}
     if not fn: raise ApiError("Job tidak dikenal", 404)

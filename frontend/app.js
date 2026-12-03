@@ -271,7 +271,18 @@ function renderStatus() {
   $('#statusTiles').innerHTML = tiles.map(([n, l, sub, cls]) => `<div class="tile ${cls}"><div class="n">${n}</div><div class="l">${l}</div><div class="s">${esc(sub)}</div></div>`).join('');
   $('#statusChips').innerHTML = `<div class="chips">${s.missingMembers.map(m => `<span class="chip bad">${esc(m.name)}</span>`).join('')}${s.onLeave.map(m => `<span class="chip lv">${esc(m.name)} · cuti</span>`).join('')}${s.filledMembers.map(m => `<span class="chip ok">${esc(m.name)}</span>`).join('')}</div>`;
   const pct = s.total ? Math.round(100 * s.filled / s.total) : 0;
+  renderAttention();
   $('#statusLine').textContent = s.total ? `${pct}% tim sudah melapor hari ini${st.now >= st.settings.deadline ? ' — batas waktu sudah lewat' : ' — batas ' + st.settings.deadline.replace(':', '.') + ' WIB'}.` : 'Belum ada anggota wajib lapor.';
+}
+
+function ago(ts) { if (!ts) return 'belum pernah'; const d = Math.round((Date.now() - new Date(ts)) / 864e5); if (d <= 0) return 'hari ini'; if (d === 1) return 'kemarin'; return d + ' hari lalu'; }
+function renderAttention() {
+  const el = $('#attention'); const att = S.state.attention;
+  if (!priv() || !att) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const p = att.params;
+  if (!att.rows.length) { el.innerHTML = `<div class="note">✅ Tidak ada anggota yang perlu perhatian (ambang: &lt; ${p.lowPct}% terisi, ${p.missStreak} hari berturut tidak lapor, tidak buka app ≥ ${p.inactiveDays} hari).</div>`; return; }
+  el.innerHTML = `<h3 class="small b" style="margin:0 0 6px">🚩 Perlu perhatian <span class="muted" style="font-weight:500">— ${att.rows.length} anggota · peringatan otomatis ke Leader &amp; Manager setiap hari kerja</span></h3><div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Alasan</th><th>7 hari</th><th>30 hari</th><th>Terakhir aktif</th><th>Pengingat HP</th><th></th></tr>${att.rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td class="small">${r.reasons.map(x => `<div>• ${esc(x)}</div>`).join('')}</td><td>${r.pct7 == null ? '–' : r.pct7 + '%'}</td><td>${r.pct30 == null ? '–' : r.pct30 + '%'}</td><td class="small">${ago(r.lastSeenAt)}</td><td>${r.push ? '🔔' : '🔕'}</td><td><button class="btn sm ghost" data-window="${esc(r.memberId)}" type="button">3 hari</button></td></tr>`).join('')}</table></div>`;
 }
 
 // ----- blockers
@@ -413,6 +424,7 @@ function renderPanel() {
   const st = S.state, s = st.settings;
   if (!$('#formSettings').dataset.dirty) {
     $('#sDeadline').value = s.deadline; $('#sPre').value = s.preReminderTime || ''; $('#sAdmin').value = s.adminReminderTime || ''; $('#sTeam').value = s.teamReminderTime || ''; $('#sWeekDay').value = s.weeklyRecapDay; $('#sWeekTime').value = s.weeklyRecapTime || ''; $('#sAdminEmail').value = s.adminEmail || ''; $('#sPrograms').value = (s.programs || []).join('\n');
+    const al = Object.assign({lowPct: 60, missStreak: 3, inactiveDays: 5, time: '09:00'}, s.alerts || {}); $('#alTime').value = al.time || ''; $('#alLow').value = al.lowPct; $('#alStreak').value = al.missStreak; $('#alInactive').value = al.inactiveDays;
     const fr = Object.assign({k: 10, minDays: 10, recentBoost: 1.5, recentDays: 7, skipJoinDay: true, fadeDays: 30}, s.fair || {}); $('#fMinDays').value = fr.minDays; $('#fK').value = fr.k; $('#fFade').value = fr.fadeDays; $('#fBoost').value = fr.recentBoost; $('#fRecent').value = fr.recentDays; $('#fSkip').value = fr.skipJoinDay ? '1' : '0';
     $('#sWorkDays').innerHTML = DAYS.map((d, i) => `<label class="chip"><input type="checkbox" value="${i + 1}" ${(s.workDays || []).includes(i + 1) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
   }
@@ -430,7 +442,7 @@ function renderPanel() {
   $('#memberList').innerHTML = team.map(m => `<div class="member" data-mid="${esc(m.id)}" style="${m.active ? '' : 'opacity:.6'}">
     <div class="grid2"><input type="text" value="${esc(m.name)}" data-f="name" placeholder="Nama"><select data-f="role">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
     <div class="grid2"><input type="email" value="${esc(m.email || '')}" data-f="email" placeholder="Email"><input type="text" value="${esc(m.phone || '')}" data-f="phone" placeholder="No. WhatsApp (opsional)"></div>
-    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${(st.pushCounts || {})[m.id] ? '<span class="st pill ontrack">🔔 pengingat HP</span>' : '<span class="st pill g">🔕 belum aktif</span>'}${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
+    <div class="row"><span class="st pill ${m.kind === 'member' ? 'g' : 'red'}">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'}</span><span class="st pill g">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span>${m.needsPin ? '<span class="st pill delay">PIN belum dibuat</span>' : ''}${(st.pushCounts || {})[m.id] ? '<span class="st pill ontrack">🔔 pengingat HP</span>' : '<span class="st pill g">🔕 belum aktif</span>'}<span class="st tiny muted">· terakhir buka ${ago(m.lastSeenAt || m.lastLoginAt)}</span>${!m.active ? '<span class="st pill blocked">Nonaktif</span>' : ''}
     <span style="margin-left:auto" class="row"><button class="btn sm" data-act="save" type="button">Simpan</button><button class="btn sm ghost" data-act="must" type="button">${m.mustReport ? 'Pantau saja' : 'Wajib lapor'}</button><button class="btn sm ghost" data-act="active" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" data-act="pin" type="button">Reset PIN</button></span></div></div>`).join('');
   $$('.member [data-act]').forEach(b => b.onclick = async () => {
     const box = b.closest('.member'), mid = box.dataset.mid, m = st.team.find(x => x.id === mid), act = b.dataset.act; let body = {};
@@ -445,7 +457,7 @@ function renderPanel() {
 }
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');
-  const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value), fair: {minDays: +$('#fMinDays').value, k: +$('#fK').value, fadeDays: +$('#fFade').value, recentBoost: +$('#fBoost').value, recentDays: +$('#fRecent').value, skipJoinDay: $('#fSkip').value === '1'}};
+  const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value), alerts: {time: $('#alTime').value, lowPct: +$('#alLow').value, missStreak: +$('#alStreak').value, inactiveDays: +$('#alInactive').value}, fair: {minDays: +$('#fMinDays').value, k: +$('#fK').value, fadeDays: +$('#fFade').value, recentBoost: +$('#fBoost').value, recentDays: +$('#fRecent').value, skipJoinDay: $('#fSkip').value === '1'}};
   if ($('#sPanelPin').value) body.panelPin = $('#sPanelPin').value;
   try { await api('/settings', {method:'PUT', body}); delete $('#formSettings').dataset.dirty; $('#sPanelPin').value = ''; toast('Pengaturan tersimpan'); load(); } catch (err) { showErr($('#sErr'), err.message); } };
 $$('[data-job]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/jobs/${b.dataset.job}/run`, {method:'POST'}); toast(r.file ? 'Backup: ' + r.file : `Terkirim ke ${r.sent} penerima`); load(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } });

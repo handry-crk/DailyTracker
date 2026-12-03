@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
                   "thLonggar": 40, "thSeimbang": 60, "thPadat": 80},
     "appUrl": "",
     "wla": {},
+    "alerts": {"lowPct": 60, "missStreak": 3, "inactiveDays": 5, "time": "09:00"},
     "fair": {"k": 10, "minDays": 10, "recentBoost": 1.5, "recentDays": 7, "skipJoinDay": True, "fadeDays": 30},
 }
 

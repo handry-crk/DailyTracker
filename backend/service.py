@@ -1,7 +1,7 @@
 """Operations on top of the repository (shared by API routes and scheduled jobs)."""
 import json, os, glob, re
 from .config import DEFAULT_SETTINGS, ENV, ROLE_PREFIX, ROLE_KPIS, MONITOR_ROLES, LEADER_ROLES, STATUSES, CAPACITIES, LEAVE_TYPES, ROLES
-from .util import (today_str, now_iso, now_wib, hhmm_now, add_days, parse_date, pin_hash, pin_verify, norm_text,
+from .util import (add_days_iso_minutes, today_str, now_iso, now_wib, hhmm_now, add_days, parse_date, pin_hash, pin_verify, norm_text,
                    clean_lines, slug, parse_int, new_id, is_workday, prev_workday, workdays_back, to_wib_hhmm)
 from . import logic
 
@@ -62,6 +62,15 @@ class Service:
                 w["deadline"] = v
             if isinstance(patch["wla"].get("periodDays"), dict): w["periodDays"] = {k: float(v) for k, v in patch["wla"]["periodDays"].items()}
             s["wla"] = w
+        if "alerts" in patch and isinstance(patch["alerts"], dict):
+            al = dict(s.get("alerts") or {})
+            for key, cast, lo, hi in (("lowPct", int, 1, 100), ("missStreak", int, 1, 30), ("inactiveDays", int, 1, 90)):
+                if key in patch["alerts"]: al[key] = max(lo, min(hi, cast(patch["alerts"][key])))
+            if "time" in patch["alerts"]:
+                v = str(patch["alerts"]["time"] or "").strip()
+                if v and not re.fullmatch(r"\d{2}:\d{2}", v): raise ApiError("Format jam peringatan harus HH:MM")
+                al["time"] = v
+            s["alerts"] = al
         if "fair" in patch and isinstance(patch["fair"], dict):
             f = dict(s.get("fair") or {})
             for key, cast, lo, hi in (("k", float, 0, 100), ("minDays", int, 1, 60), ("recentBoost", float, 1, 3), ("recentDays", int, 1, 30), ("fadeDays", int, 0, 180)):
@@ -91,7 +100,15 @@ class Service:
     def public_member(m):
         return {"id": m["id"], "name": m["name"], "role": m["role"], "email": m.get("email", ""), "phone": m.get("phone", ""),
                 "active": m.get("active", True), "mustReport": m.get("mustReport", True), "createdAt": m.get("createdAt"),
-                "kind": logic.role_kind(m["role"]), "needsPin": not m.get("pinHash")}
+                "kind": logic.role_kind(m["role"]), "needsPin": not m.get("pinHash"),
+                "lastLoginAt": m.get("lastLoginAt"), "lastSeenAt": m.get("lastSeenAt")}
+
+    async def touch(self, member):
+        """Record activity (throttled to once per 10 minutes)."""
+        last = member.get("lastSeenAt") or ""
+        now = now_iso()
+        if not last or last[:16] < add_days_iso_minutes(now, -10)[:16]:
+            await self.db.update("members", {"id": member["id"]}, {"lastSeenAt": now})
 
     async def register(self, name, role, email, pin):
         name = str(name or "").strip()
@@ -105,7 +122,8 @@ class Service:
         if await self.db.find_one("members", {"id": mid}): mid = f"{mid}-{new_id(4)}"
         m = {"id": mid, "name": name, "nameLower": name.lower(), "role": role, "email": email, "phone": "",
              "pinHash": pin_hash(pin), "active": True, "mustReport": role not in MONITOR_ROLES,
-             "createdAt": now_wib().strftime("%Y-%m-%dT%H:%M:%S%z"), "failedAttempts": 0, "lockedUntil": None}
+             "createdAt": now_wib().strftime("%Y-%m-%dT%H:%M:%S%z"), "failedAttempts": 0, "lockedUntil": None,
+             "lastLoginAt": now_iso(), "lastSeenAt": now_iso()}
         await self.db.insert("members", m)
         return m
 
@@ -120,12 +138,12 @@ class Service:
         if not m.get("pinHash"):
             # first login after reset / import without PIN: the PIN typed becomes the new PIN
             m["pinHash"] = pin_hash(pin); m["failedAttempts"] = 0; m["lockedUntil"] = None
-            await self.db.update("members", {"id": m["id"]}, {"pinHash": m["pinHash"], "failedAttempts": 0, "lockedUntil": None})
+            await self.db.update("members", {"id": m["id"]}, {"pinHash": m["pinHash"], "failedAttempts": 0, "lockedUntil": None, "lastLoginAt": now, "lastSeenAt": now})
             return m, True
         if pin_verify(m["pinHash"], pin, s.get("legacySalt", "")):
             if not m["pinHash"].startswith("pbkdf2$"):
                 m["pinHash"] = pin_hash(pin)  # upgrade legacy hash
-            await self.db.update("members", {"id": m["id"]}, {"failedAttempts": 0, "lockedUntil": None, "pinHash": m["pinHash"]})
+            await self.db.update("members", {"id": m["id"]}, {"failedAttempts": 0, "lockedUntil": None, "pinHash": m["pinHash"], "lastLoginAt": now, "lastSeenAt": now})
             return m, False
         fails = int(m.get("failedAttempts") or 0) + 1
         patch = {"failedAttempts": fails}

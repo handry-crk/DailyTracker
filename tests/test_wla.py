@@ -126,3 +126,37 @@ def test_push_and_texts(c):
     t = c.get("/api/texts", headers=H(a["token"])).json()
     assert "Rani" in t["reminder"] and "21:00" in t["reminder"] and t["missing"] == 2 and "Rekap mingguan" in t["weekly"] and "Rani" in t["morning"]
     push.transport = None
+
+
+def test_attention_alert_and_last_seen(c):
+    import asyncio
+    from backend.server import push, jobs
+    delivered = []
+    async def fake(sub, payload): delivered.append((sub["memberId"], payload)); return True
+    push.transport = fake
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); b = reg(c, "Bima", "Socmed"); m = reg(c, "Handry", "Marketing Manager")
+    c.post("/api/push/subscribe", json={"subscription": {"endpoint": "https://push.example/m", "keys": {"p256dh": "k", "auth": "a"}}}, headers=H(m["token"]))
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    me = next(x for x in st["team"] if x["id"] == "agoy"); assert me["lastLoginAt"] and me["lastSeenAt"]
+    for d in (MON, TUE, WED, THU):
+        at(d, "15:00"); submit(c, a["token"]); submit(c, b["token"])   # Rani never reports, never opens the app again
+    at(FRI, "09:05")
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    rows = {x["memberId"]: x for x in st["attention"]["rows"]}
+    assert "rani" in rows and rows["rani"]["missStreak"] == 3 and any("berturut" in x for x in rows["rani"]["reasons"]) and any("7 hari" in x for x in rows["rani"]["reasons"])
+    assert "agoy" not in rows and "bima" not in rows
+    loop = asyncio.new_event_loop(); loop.run_until_complete(jobs.tick())
+    al = [d for d in delivered if "perlu perhatian" in d[1]]; assert len(al) == 1 and al[0][0] == "handry" and "Rani" in al[0][1]
+    loop.run_until_complete(jobs.tick()); assert len([d for d in delivered if "perlu perhatian" in d[1]]) == 1   # once per day
+    t = c.get("/api/texts", headers=H(a["token"])).json(); assert "Rani" in t["attention"]
+    # inactive: Bima reports via API but hasn't opened the dashboard for 6 days → flagged for inactivity only
+    at("2026-12-04", "09:05")
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    rows = {x["memberId"]: x for x in st["attention"]["rows"]}
+    assert "bima" in rows and any("terakhir aktif" in x for x in rows["bima"]["reasons"])
+    # thresholds editable
+    c.put("/api/settings", json={"alerts": {"inactiveDays": 30, "missStreak": 10, "lowPct": 10}}, headers=H(a["token"]))
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    rows = {x["memberId"]: x for x in st["attention"]["rows"]}
+    assert "bima" not in rows or not any("terakhir aktif" in x for x in rows["bima"]["reasons"])
+    push.transport = None

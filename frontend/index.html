@@ -99,6 +99,7 @@
         <div class="tiles" id="statusTiles"></div>
         <div id="statusChips"></div>
         <p class="small muted" id="statusLine" style="margin:8px 0 0"></p>
+        <div id="attention" class="hidden" style="margin-top:14px"></div>
       </section>
 
       <section class="sec card" id="sec-blockers">
@@ -288,6 +289,13 @@
               <div class="chips" id="sWorkDays"></div>
               <label class="f">Email admin (tembusan semua rekap)<input id="sAdminEmail" type="email"></label>
               <label class="f">Program (satu per baris)<textarea id="sPrograms" style="min-height:60px"></textarea></label>
+              <div class="lbl small b" style="margin-top:10px">Peringatan ke Leader &amp; Manager (perlu perhatian)</div>
+              <div class="grid3">
+                <label class="f">Jam kirim<span class="h">hari kerja, sekali sehari</span><input id="alTime" type="time"></label>
+                <label class="f">Pengisian rendah<span class="h">% terisi di bawah ini</span><input id="alLow" type="number" min="1" max="100"></label>
+                <label class="f">Berturut tidak lapor<span class="h">hari kerja</span><input id="alStreak" type="number" min="1" max="30"></label>
+                <label class="f">Tidak buka app<span class="h">≥ hari</span><input id="alInactive" type="number" min="1" max="90"></label>
+              </div>
               <div class="lbl small b" style="margin-top:10px">Penilaian adil (peringkat)</div>
               <div class="grid3">
                 <label class="f">Min. hari dinilai<span class="h">di bawah ini = Pendatang baru</span><input id="fMinDays" type="number" min="1" max="60"></label>
@@ -303,7 +311,7 @@
             </form>
             <h3 class="small b" style="margin-top:16px">Pesan siap tempel ke grup WhatsApp</h3>
             <p class="small muted">Tanpa integrasi: pilih pesan, klik Salin, tempel ke grup. Pengingat HP (push) tetap terkirim otomatis ke yang sudah mengaktifkan.</p>
-            <div class="row" style="margin-top:6px"><button class="btn sm sec" data-wa="reminder" type="button">Pengingat 20.00</button><button class="btn sm sec" data-wa="recap" type="button">Rekap harian</button><button class="btn sm sec" data-wa="morning" type="button">Pengingat pagi</button><button class="btn sm sec" data-wa="weekly" type="button">Rekap mingguan</button></div>
+            <div class="row" style="margin-top:6px"><button class="btn sm sec" data-wa="reminder" type="button">Pengingat 20.00</button><button class="btn sm sec" data-wa="recap" type="button">Rekap harian</button><button class="btn sm sec" data-wa="morning" type="button">Pengingat pagi</button><button class="btn sm sec" data-wa="weekly" type="button">Rekap mingguan</button><button class="btn sm sec" data-wa="attention" type="button">Perlu perhatian</button></div>
             <textarea id="waText" class="hidden" style="min-height:140px;margin-top:8px;font-size:14px" readonly></textarea>
             <div class="row hidden" id="waActions" style="margin-top:6px"><button class="btn sm" id="waCopy" type="button">Salin</button><a class="btn sm ghost" id="waOpen" href="#" target="_blank" rel="noopener">Buka WhatsApp</a></div>
             <h3 class="small b" style="margin-top:16px">Kirim sekarang</h3>
@@ -312,6 +320,7 @@
               <button class="btn sm sec" data-job="daily" type="button">Rekap ke Leader</button>
               <button class="btn sm sec" data-job="morning" type="button">Pengingat ke anggota</button>
               <button class="btn sm sec" data-job="weekly" type="button">Rekap mingguan</button>
+              <button class="btn sm sec" data-job="alert" type="button">Peringatan perlu perhatian</button>
               <button class="btn sm sec" data-job="backup" type="button">Backup sekarang</button>
             </div>
             <h3 class="small b" style="margin-top:16px">Ekspor CSV</h3>

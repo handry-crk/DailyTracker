@@ -48,6 +48,10 @@ CHANGELOG = [
      "items": ["Tekan 'Aktifkan pengingat' di bagian Isi laporan: pengingat 20.00 bila belum mengisi dan pengingat pagi muncul sebagai notifikasi HP, walau app tidak dibuka.",
                "Android: langsung di Chrome. iPhone: Bagikan → Tambahkan ke Layar Utama, buka dari ikon itu, lalu aktifkan.",
                "Leader/Manager menerima rekap 21.15 dan rekap mingguan sebagai notifikasi; di Panel ada pesan siap tempel untuk grup WhatsApp."]},
+    {"id": 13, "date": "2026-12-03", "title": "Peringatan anggota yang perlu perhatian", "kinds": ["leader", "manager"],
+     "items": ["Di Hari ini ada blok 'Perlu perhatian': pengisian < 60% (7/30 hari), ≥ 3 hari kerja berturut tidak lapor, atau tidak membuka app ≥ 5 hari — lengkap dengan kapan terakhir buka dan status pengingat HP.",
+               "Peringatan dikirim otomatis ke Leader & Manager tiap hari kerja (bawaan 09.00) lewat notifikasi HP; ambang & jam diatur di Panel. Ada juga pesan WA siap tempel 'Perlu perhatian'.",
+               "Panel menampilkan kapan setiap anggota terakhir membuka app."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

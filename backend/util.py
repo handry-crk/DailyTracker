@@ -227,3 +227,20 @@ def tokens_overlap(a, b):
     if not ta or not tb:
         return 0.0
     return len(ta & tb) / max(1, min(len(ta), len(tb)))
+
+
+def add_days_iso_minutes(iso_ts, minutes_delta):
+    """ISO timestamp shifted by minutes (used for throttling)."""
+    dt = datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+    return (dt + timedelta(minutes=minutes_delta)).isoformat()
+
+
+def days_since(iso_ts, today_iso):
+    """Whole days between a timestamp (UTC/ISO) and today's WIB date; None when missing."""
+    if not iso_ts: return None
+    try:
+        dt = datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
+        return (parse_date(today_iso) - dt.astimezone(WIB).date()).days
+    except Exception:
+        return None

@@ -41,6 +41,8 @@ class Jobs:
                 if await self.due(s.get("preReminderTime"), "pre", today): await self.pre_reminders(manual=False)
                 if await self.due(s.get("adminReminderTime"), "daily", today): await self.daily_recap(manual=False)
                 if await self.due(s.get("teamReminderTime"), "morning", today): await self.morning_reminders(manual=False)
+            if is_workday(today, wd) and await self.due((s.get("alerts") or {}).get("time", "09:00"), "alert", today):
+                await self.attention_alert(manual=False)
             if dow(today) == int(s.get("weeklyRecapDay", 1)) and await self.due(s.get("weeklyRecapTime"), "weekly", today):
                 await self.weekly_recap(manual=False)
             if dow(today) == 7 and await self.due("02:00", "backup", today):
@@ -164,6 +166,31 @@ class Jobs:
         return {"sent": len(to) if ok else 0, "pushed": pushed, "period": [start, end]}
 
 
+    # ------------------------------------------------------------ attention alert (low fill / inactive) to Leaders & Managers
+    async def attention_data(self):
+        s = await self.svc.settings(); today = today_str()
+        team = await self.svc.team(); leaves = await self.svc.db.find("leaves")
+        reps = await self.svc.reports_range(add_days(today, -40), today)
+        pc = await self.push.counts() if self.push else {}
+        return s, today, team, logic.attention(team, reps, leaves, s, today, hhmm_now(), pc)
+
+    async def attention_alert(self, manual=True):
+        s, today, team, att = await self.attention_data()
+        rows = att["rows"]
+        if not rows:
+            await self.log(today, "alert", 0, [], manual); return {"sent": 0, "pushed": 0, "count": 0}
+        ids = [m["id"] for m in team if m.get("active", True) and m["role"] in set(LEADER_ROLES) | set(MONITOR_ROLES)]
+        to = [m["email"] for m in team if m["id"] in ids and m.get("email")] + ([s["adminEmail"]] if s.get("adminEmail") else [])
+        body = f"<p>{len(rows)} anggota perlu perhatian per <b>{fmt_id(today)}</b> (ambang: &lt; {att['params']['lowPct']}% terisi, {att['params']['missStreak']} hari berturut tidak lapor, tidak membuka app ≥ {att['params']['inactiveDays']} hari).</p>"
+        body += emails.table(["Nama", "Fungsi", "Alasan", "Terakhir buka", "Pengingat HP"], [[r["name"], r["role"], "; ".join(r["reasons"]), (r["lastSeenAt"] or "—")[:10], "aktif" if r["push"] else "belum"] for r in rows])
+        ok = await emails.send(to, f"[{s['appName']}] {len(rows)} anggota perlu perhatian", emails.layout("Perlu perhatian", body, self.app_url(s) + "/#sec-status"))
+        pushed = 0
+        if self.push:
+            names = ", ".join(r["name"] for r in rows[:5]) + ("…" if len(rows) > 5 else "")
+            pushed = await self.push.send(ids, f"{len(rows)} anggota perlu perhatian", names + " — pengisian rendah / tidak aktif. Ketuk untuk rincian.", url="/#sec-status", tag="alert")
+        await self.log(today, "alert", (len(to) if ok else 0) + pushed, to + ([f"push×{pushed}"] if pushed else []), manual)
+        return {"sent": len(to) if ok else 0, "pushed": pushed, "count": len(rows)}
+
     # ------------------------------------------------------------ copy-paste texts (WhatsApp group)
     async def texts(self):
         s = await self.svc.settings(); today = today_str(); wd = s.get("workDays", [1, 2, 3, 4, 5])
@@ -196,4 +223,6 @@ class Jobs:
         ob = [b for b in blockers if b["status"] == "open"]
         if ob: weekly += f"\n\n🧱 Blocker terbuka: {len(ob)}"
         weekly += f"\n\nRincian: {url}"
-        return {"reminder": reminder, "recap": recap, "morning": morning, "weekly": weekly, "missing": len(st["missingMembers"])}
+        _, _, _, att = await self.attention_data()
+        attention = f"🚩 *Perlu perhatian — {fmt_id(today)}*\n" + ("\n".join(f"• {r['name']} ({r['role']}): " + "; ".join(r["reasons"]) for r in att["rows"]) or "• (tidak ada)") + f"\n\nRincian: {url}"
+        return {"reminder": reminder, "recap": recap, "morning": morning, "weekly": weekly, "attention": attention, "missing": len(st["missingMembers"])}
