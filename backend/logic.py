@@ -32,14 +32,15 @@ def on_leave(lmap, member_id, date):
     return date in lmap.get(member_id, set())
 
 
-def member_start(m):
-    """first due date for a member = createdAt (WIB date) or scoreStartDate if later (applied by caller)."""
+def member_start(m, skip_join_day=False):
+    """first due date for a member = createdAt (WIB date), +1 day when the registration day is excluded."""
     c = str(m.get("createdAt") or "")[:10]
-    return c if len(c) == 10 else "2000-01-01"
+    if len(c) != 10: return "2000-01-01"
+    return add_days(c, 1) if skip_join_day else c
 
 
-def due_days(m, start, end, work_days, lmap, today, now_hhmm, deadline, score_start=""):
-    first = max(start, member_start(m), score_start or "")
+def due_days(m, start, end, work_days, lmap, today, now_hhmm, deadline, score_start="", skip_join_day=False):
+    first = max(start, member_start(m, skip_join_day), score_start or "")
     days, d = [], first
     while d <= end:
         if is_workday(d, work_days) and not on_leave(lmap, m["id"], d):
@@ -52,10 +53,16 @@ def due_days(m, start, end, work_days, lmap, today, now_hhmm, deadline, score_st
 
 
 def ranking(team, reports, leaves, settings, end_date, days, today, now_hhmm):
-    """Discipline ranking for the N-day window ending at end_date."""
+    """Discipline ranking for the N-day window ending at end_date.
+    Fairness (settings.fair): recent days weigh more (recentBoost within recentDays), the registration day is skipped,
+    the score is shrunk toward the team average with pseudo-count k that fades to 0 over fadeDays rated days
+    (score = (wFilled + k'·avg) / (wDue + k'), k' = k·(1 − due/fadeDays)), so a long perfect record stays 100,
+    and members with fewer than minDays rated days are listed separately as newcomers (rank = None)."""
     work_days = settings.get("workDays", [1, 2, 3, 4, 5])
     deadline = settings.get("deadline", "21:00")
     score_start = settings.get("scoreStartDate") or ""
+    fair = dict({"k": 10, "minDays": 10, "recentBoost": 1.5, "recentDays": 7, "skipJoinDay": True}, **(settings.get("fair") or {}))
+    k = float(fair["k"]); min_days = int(fair["minDays"]); boost = float(fair["recentBoost"]); recent_from = add_days(end_date, -(int(fair["recentDays"]) - 1))
     lmap = leave_map(leaves)
     start = add_days(end_date, -(days - 1))
     by_member = defaultdict(dict)
@@ -64,16 +71,16 @@ def ranking(team, reports, leaves, settings, end_date, days, today, now_hhmm):
             by_member[r["memberId"]][r["date"]] = r
     rows = []
     dl = minutes(deadline) or 21 * 60
+    w_of = lambda d: boost if d >= recent_from else 1.0
     for m in reporters(team):
-        dd = due_days(m, start, end_date, work_days, lmap, today, now_hhmm, deadline, score_start)
+        dd = due_days(m, start, end_date, work_days, lmap, today, now_hhmm, deadline, score_start, bool(fair.get("skipJoinDay", True)))
         mine = by_member.get(m["id"], {})
         if today in dd and today not in mine and (minutes(now_hhmm) or 0) < dl:
             dd = [d for d in dd if d != today]
         filled = [d for d in dd if d in mine]
         ontime = 0; times = []
         for d in filled:
-            t = to_wib_hhmm(mine[d].get("submittedAt"))
-            tm = minutes(t)
+            tm = minutes(to_wib_hhmm(mine[d].get("submittedAt")))
             if tm is not None:
                 times.append(tm)
                 if tm <= dl: ontime += 1
@@ -82,24 +89,38 @@ def ranking(team, reports, leaves, settings, end_date, days, today, now_hhmm):
             if d in mine: streak += 1
             else: break
         due_n = len(dd)
+        w_due = sum(w_of(d) for d in dd); w_filled = sum(w_of(d) for d in filled)
         pct = round(100 * len(filled) / due_n) if due_n else 0
         on_pct = round(100 * ontime / len(filled)) if filled else 0
         avg = round(sum(times) / len(times)) if times else None
-        delay_blocked = sum(1 for d in filled if mine[d].get("status") in ("delay", "blocked"))
         rows.append({
             "memberId": m["id"], "name": m["name"], "role": m["role"], "due": due_n, "filled": len(filled),
-            "pct": pct, "onTimePct": on_pct, "streak": streak, "missed": due_n - len(filled),
+            "pct": pct, "wDue": w_due, "wFilled": w_filled, "onTimePct": on_pct, "streak": streak, "missed": due_n - len(filled),
             "avgTime": f"{avg // 60:02d}:{avg % 60:02d}" if avg is not None else "", "avgMin": avg,
-            "delayBlocked": delay_blocked,
+            "delayBlocked": sum(1 for d in filled if mine[d].get("status") in ("delay", "blocked")),
+            "isNew": due_n < min_days,
         })
-    rows.sort(key=lambda r: (-r["pct"], -r["onTimePct"], -r["streak"], r["avgMin"] if r["avgMin"] is not None else 9999, r["name"].lower()))
-    for i, r in enumerate(rows):
-        r["rank"] = i + 1
+    full = [r for r in rows if not r["isNew"] and r["wDue"] > 0]
+    base = full or [r for r in rows if r["wDue"] > 0]
+    team_avg = (sum(r["wFilled"] for r in base) / sum(r["wDue"] for r in base)) if base else 0.85
+    fade = int(fair.get("fadeDays", 30))   # shrinkage fades out linearly; after fadeDays the score is the member's own weighted %
+    for r in rows:
+        kk = k * max(0.0, 1 - r["due"] / fade) if fade else k
+        r["score"] = round(100 * (r["wFilled"] + kk * team_avg) / (r["wDue"] + kk)) if (r["wDue"] + kk) > 0 else 0
+        r["teamAvg"] = round(100 * team_avg)
+        del r["wDue"]; del r["wFilled"]
+    key = lambda r: (-r["score"], -r["pct"], -r["onTimePct"], -r["streak"], r["avgMin"] if r["avgMin"] is not None else 9999, r["name"].lower())
+    rows.sort(key=lambda r: (r["isNew"], ) + key(r))
+    n = 0
+    for r in rows:
+        if r["isNew"]: r["rank"] = None
+        else: n += 1; r["rank"] = n
     return rows
 
 
 def limit_ranking(rows, member_id):
-    top = rows[:3]
+    ranked = [r for r in rows if not r["isNew"]]
+    top = ranked[:3]
     own = [r for r in rows if r["memberId"] == member_id and r not in top]
     return top + own
 
@@ -168,7 +189,7 @@ def grid7(team, reports, leaves, settings, end_date, today):
             if d > today: cells.append("future"); continue
             if on_leave(lmap, m["id"], d): cells.append("leave"); continue
             if not is_workday(d, work_days): cells.append("off"); continue
-            if d < member_start(m): cells.append("na"); continue
+            if d < member_start(m, bool((settings.get("fair") or {}).get("skipJoinDay", True))): cells.append("na"); continue
             due += 1
             if (m["id"], d) in have: cells.append("filled"); filled += 1
             elif d == today: cells.append("pending")

@@ -37,6 +37,10 @@ CHANGELOG = [
     {"id": 9, "date": "2026-12-03", "title": "Navigasi per bagian", "kinds": [],
      "items": ["Dashboard kini menampilkan satu bagian saja; pindah bagian lewat tombol di atas (Isi laporan, Hari ini, Tim, Peringkat, Panduan, dst.), bukan dengan scroll.",
                "Bagian terakhir yang dibuka diingat saat Anda masuk lagi."]},
+    {"id": 10, "date": "2026-12-03", "title": "Peringkat yang lebih adil", "kinds": [],
+     "items": ["Skor peringkat kini = % terisi yang diredam ke rata-rata tim untuk anggota yang masih sedikit hari dinilainya (redaman hilang setelah 30 hari): yang baru 3 hari tidak langsung 100%, yang lama dengan catatan sempurna tetap 100.",
+               "7 hari terakhir berbobot 1,5× supaya perbaikan kebiasaan cepat terlihat; hari pendaftaran tidak dihitung.",
+               "Anggota dengan < 10 hari dinilai tampil di blok 'Pendatang baru' dan masuk peringkat otomatis setelah cukup data. Kolom 'hari dinilai' ditampilkan."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

@@ -122,7 +122,7 @@ class Jobs:
         names = {m["id"]: m["name"] for m in team}
         due = sum(r["due"] for r in rk); filled = sum(r["filled"] for r in rk)
         body = f"<p>Periode <b>{fmt_id(start)} – {fmt_id(end)}</b>. Kedisiplinan tim: <b>{round(100*filled/due) if due else 0}%</b> ({filled} dari {due} hari kerja).</p>"
-        body += "<h3 style='margin:16px 0 4px'>Peringkat kedisiplinan</h3>" + emails.table(["#", "Nama", "Fungsi", "Terisi", "%", "Tepat waktu", "Streak"], [[r["rank"], r["name"], r["role"], f"{r['filled']}/{r['due']}", f"{r['pct']}%", f"{r['onTimePct']}%", r["streak"]] for r in rk])
+        body += "<h3 style='margin:16px 0 4px'>Peringkat kedisiplinan</h3>" + emails.table(["#", "Nama", "Fungsi", "Terisi", "Skor", "Tepat waktu", "Streak"], [[r["rank"] or "baru", r["name"], r["role"], f"{r['filled']}/{r['due']}", f"{r['score']} ({r['pct']}%)", f"{r['onTimePct']}%", r["streak"]] for r in rk]) + "<p style='font-size:12px;color:#8a7f7f'>Skor = % terisi berbobot (7 hari terakhir 1,5×), diredam ke rata-rata tim selama 30 hari pertama; anggota &lt; 10 hari dinilai ditandai 'baru'.</p>"
         rows = []
         for row in tr["rows"]:
             for k in row["kpis"]:

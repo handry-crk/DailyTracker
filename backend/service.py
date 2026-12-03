@@ -62,6 +62,12 @@ class Service:
                 w["deadline"] = v
             if isinstance(patch["wla"].get("periodDays"), dict): w["periodDays"] = {k: float(v) for k, v in patch["wla"]["periodDays"].items()}
             s["wla"] = w
+        if "fair" in patch and isinstance(patch["fair"], dict):
+            f = dict(s.get("fair") or {})
+            for key, cast, lo, hi in (("k", float, 0, 100), ("minDays", int, 1, 60), ("recentBoost", float, 1, 3), ("recentDays", int, 1, 30), ("fadeDays", int, 0, 180)):
+                if key in patch["fair"]: f[key] = max(lo, min(hi, cast(patch["fair"][key])))
+            if "skipJoinDay" in patch["fair"]: f["skipJoinDay"] = bool(patch["fair"]["skipJoinDay"])
+            s["fair"] = f
         if "scoreStartDate" in patch:
             v = str(patch["scoreStartDate"] or "").strip()
             if v: parse_date(v)

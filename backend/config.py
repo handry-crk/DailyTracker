@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
                   "thLonggar": 40, "thSeimbang": 60, "thPadat": 80},
     "appUrl": "",
     "wla": {},
+    "fair": {"k": 10, "minDays": 10, "recentBoost": 1.5, "recentDays": 7, "skipJoinDay": True, "fadeDays": 30},
 }
 
 ENV = {

@@ -322,11 +322,16 @@ function renderTrends() {
 // ----- ranking
 async function renderRanking() {
   let data; try { data = await api('/ranking?days=' + S.rankDays); } catch (e) { return; }
-  const rows = data.ranking;
-  $('#rankNote').classList.toggle('hidden', !data.limited);
-  $('#rankNote').textContent = 'Anggota melihat 3 teratas dan posisi sendiri. Peringkat lengkap tersedia untuk Leader & Manager.' + (data.scoreStartDate ? ` Dihitung sejak ${fmtID(data.scoreStartDate, true)}.` : '');
+  const rows = data.ranking, ranked = rows.filter(r => !r.isNew), fresh = rows.filter(r => r.isNew);
+  const f = Object.assign({k: 10, minDays: 10, recentBoost: 1.5, recentDays: 7, fadeDays: 30}, S.state.settings.fair || {});
+  $('#rankNote').classList.remove('hidden');
+  $('#rankNote').innerHTML = (data.limited ? 'Anggota melihat 3 teratas dan posisi sendiri; peringkat lengkap untuk Leader &amp; Manager. ' : '') + `<b>Skor</b> = % hari kerja terisi, ${f.recentDays} hari terakhir berbobot ${f.recentBoost}×, diredam ke rata-rata tim selama ${f.fadeDays} hari pertama. Hari pendaftaran tidak dihitung. Anggota &lt; ${f.minDays} hari dinilai masuk blok Pendatang baru.` + (data.scoreStartDate ? ` Dihitung sejak ${fmtID(data.scoreStartDate, true)}.` : '');
   if (!rows.length) { $('#ranking').innerHTML = '<p class="muted small">Belum ada data.</p>'; return; }
-  $('#ranking').innerHTML = `<table class="tbl"><tr><th>#</th><th>Nama</th><th>Terisi</th><th>%</th><th>Tepat waktu</th><th>Streak</th><th>Rata-rata kirim</th><th>Terlewat</th></tr>` + rows.map(r => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td><b>${r.rank}</b></td><td><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari kerja</span></td><td><b>${r.pct}%</b></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`).join('') + '</table>';
+  const row = (r, showRank) => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td><b>${showRank ? r.rank : '–'}</b></td><td><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}${r.isNew ? ' · <span class="pill delay" style="font-size:.65rem">Baru</span>' : ''}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari dinilai</span></td><td><b>${r.score}</b><div class="tiny muted">${r.pct}% terisi</div></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`;
+  const head = `<tr><th>#</th><th>Nama</th><th>Terisi</th><th>Skor</th><th>Tepat waktu</th><th>Streak</th><th>Rata-rata kirim</th><th>Terlewat</th></tr>`;
+  let h = `<table class="tbl">${head}${ranked.map(r => row(r, true)).join('')}</table>`;
+  if (fresh.length) h += `<div class="small b" style="margin:12px 0 4px">Pendatang baru <span class="muted" style="font-weight:500">— belum cukup data (&lt; ${f.minDays} hari dinilai); masuk peringkat otomatis setelah cukup</span></div><table class="tbl">${head}${fresh.map(r => row(r, false)).join('')}</table>`;
+  $('#ranking').innerHTML = h;
 }
 $$('[data-rdays]').forEach(b => b.onclick = () => { S.rankDays = +b.dataset.rdays; $$('[data-rdays]').forEach(x => x.classList.toggle('on', x === b)); renderRanking(); });
 
@@ -362,6 +367,7 @@ function renderPanel() {
   const st = S.state, s = st.settings;
   if (!$('#formSettings').dataset.dirty) {
     $('#sDeadline').value = s.deadline; $('#sPre').value = s.preReminderTime || ''; $('#sAdmin').value = s.adminReminderTime || ''; $('#sTeam').value = s.teamReminderTime || ''; $('#sWeekDay').value = s.weeklyRecapDay; $('#sWeekTime').value = s.weeklyRecapTime || ''; $('#sAdminEmail').value = s.adminEmail || ''; $('#sPrograms').value = (s.programs || []).join('\n');
+    const fr = Object.assign({k: 10, minDays: 10, recentBoost: 1.5, recentDays: 7, skipJoinDay: true, fadeDays: 30}, s.fair || {}); $('#fMinDays').value = fr.minDays; $('#fK').value = fr.k; $('#fFade').value = fr.fadeDays; $('#fBoost').value = fr.recentBoost; $('#fRecent').value = fr.recentDays; $('#fSkip').value = fr.skipJoinDay ? '1' : '0';
     $('#sWorkDays').innerHTML = DAYS.map((d, i) => `<label class="chip"><input type="checkbox" value="${i + 1}" ${(s.workDays || []).includes(i + 1) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
   }
   $('#rsDate').value = $('#rsDate').value || st.today; $('#rsInfo').textContent = s.scoreStartDate ? `Penilaian saat ini dihitung sejak ${fmtID(s.scoreStartDate)}.` : 'Penilaian dihitung sejak tanggal bergabung masing-masing anggota.';
@@ -393,7 +399,7 @@ function renderPanel() {
 }
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');
-  const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value)};
+  const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value), fair: {minDays: +$('#fMinDays').value, k: +$('#fK').value, fadeDays: +$('#fFade').value, recentBoost: +$('#fBoost').value, recentDays: +$('#fRecent').value, skipJoinDay: $('#fSkip').value === '1'}};
   if ($('#sPanelPin').value) body.panelPin = $('#sPanelPin').value;
   try { await api('/settings', {method:'PUT', body}); delete $('#formSettings').dataset.dirty; $('#sPanelPin').value = ''; toast('Pengaturan tersimpan'); load(); } catch (err) { showErr($('#sErr'), err.message); } };
 $$('[data-job]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/jobs/${b.dataset.job}/run`, {method:'POST'}); toast(r.file ? 'Backup: ' + r.file : `Terkirim ke ${r.sent} penerima`); load(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } });

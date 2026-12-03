@@ -43,6 +43,11 @@ def reg(c, name, role, pin="1234", email=None):
 def H(tok): return {"Authorization": f"Bearer {tok}"}
 
 
+def legacy(c, tok):
+    """old semantics for rule tests: no shrinkage, no newcomer block, join day counted, no recency boost."""
+    assert c.put("/api/settings", json={"fair": {"k": 0, "minDays": 1, "recentBoost": 1, "skipJoinDay": False}}, headers=H(tok)).status_code == 200
+
+
 def submit(c, tok, activity="Follow up KOL\nBrief konten", **kw):
     body = {"activity": activity, "status": "ontrack"}; body.update(kw)
     return c.post("/api/reports", json=body, headers=H(tok))
@@ -109,7 +114,7 @@ def test_blocker_tickets(c):
 
 
 def test_leave_excludes(c):
-    at("2026-11-20", "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    at("2026-11-20", "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); legacy(c, a["token"])
     lv = c.post("/api/leaves", json={"memberId": "rani", "from": MON, "to": TUE, "type": "Cuti"}, headers=H(a["token"]))
     assert lv.status_code == 200
     assert c.post("/api/leaves", json={"memberId": "rani", "from": TUE, "to": MON}, headers=H(a["token"])).status_code == 400
@@ -124,7 +129,7 @@ def test_leave_excludes(c):
 
 
 def test_ranking_rules(c):
-    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); b = reg(c, "Bima", "Socmed")
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); b = reg(c, "Bima", "Socmed"); legacy(c, a["token"])
     for d in (MON, TUE, WED):
         at(d, "15:00"); submit(c, a["token"]); submit(c, r["token"])
     at(WED, "21:30"); submit(c, b["token"])  # late + only one day
@@ -200,7 +205,7 @@ def test_workload(c):
 
 
 def test_reset_scoring(c):
-    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); legacy(c, a["token"])
     at(MON, "15:00"); submit(c, r["token"])
     at(WED, "15:00"); submit(c, r["token"]); submit(c, a["token"])
     at(THU, "22:00")
@@ -276,3 +281,35 @@ def test_import_backup(c):
     nxt = c.get("/api/state", headers=H(tok)).json()["nextCode"]
     mx = max(r["codeNum"] for r in data["reports"] if r.get("codePrefix") == "KOLL")
     assert nxt == f"KOLL {mx + 1:03d}" or nxt.startswith("KOLL ")
+
+
+def test_fair_ranking(c):
+    """Newcomer with 3/3 must not beat a veteran with 40/45; skip join day; newcomers listed separately."""
+    at("2026-10-05", "09:00"); a = reg(c, "Agoy", "KOL Lead"); v = reg(c, "Vera", "Socmed"); z = reg(c, "Zaki", "Event")
+    # veteran Vera: Oct 6 .. Nov 27 (39 workdays) fill all but 4 ; Zaki fills everything
+    import datetime
+    d = datetime.date(2026, 10, 6); missed = 0
+    while d <= datetime.date(2026, 11, 27):
+        if d.isoweekday() <= 5:
+            at(d.isoformat(), "15:00"); submit(c, z["token"])
+            if missed < 4 and d.day in (7, 14, 21, 28): missed += 1
+            else: submit(c, v["token"])
+        d += datetime.timedelta(days=1)
+    # newcomer Nia registered Fri 27 Nov 14:00, fills Mon-Wed next week
+    at("2026-11-27", "14:00"); n = reg(c, "Nia", "KOL Officer")
+    for day in (NEXT_MON, "2026-12-01", "2026-12-02"):
+        at(day, "15:00"); submit(c, n["token"]); submit(c, z["token"]); submit(c, v["token"])
+    at("2026-12-02", "22:00")
+    rk = c.get("/api/ranking?days=90", headers=H(a["token"])).json()["ranking"]
+    by = {r["memberId"]: r for r in rk}
+    assert by["nia"]["isNew"] and by["nia"]["rank"] is None and by["nia"]["due"] == 3  # Fri 27 (join day) skipped
+    assert by["nia"]["pct"] == 100 and by["nia"]["score"] < 100
+    assert by["vera"]["rank"] == 2 and by["zaki"]["rank"] == 1 and 80 <= by["vera"]["score"] < 100 and by["zaki"]["score"] == 100
+    assert rk[-1]["memberId"] == "nia"  # newcomers after ranked members
+    # member view: top 3 ranked + own row (newcomer)
+    lim = c.get("/api/ranking?days=90", headers=H(n["token"])).json()["ranking"]
+    assert [r["memberId"] for r in lim][-1] == "nia" and all(not r["isNew"] for r in lim[:-1])
+    # settings adjustable
+    c.put("/api/settings", json={"fair": {"minDays": 2}}, headers=H(a["token"]))
+    by = {r["memberId"]: r for r in c.get("/api/ranking?days=90", headers=H(a["token"])).json()["ranking"]}
+    assert by["nia"]["rank"] is not None and by["nia"]["rank"] > by["zaki"]["rank"]

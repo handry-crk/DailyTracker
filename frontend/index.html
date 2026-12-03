@@ -285,6 +285,15 @@
               <div class="chips" id="sWorkDays"></div>
               <label class="f">Email admin (tembusan semua rekap)<input id="sAdminEmail" type="email"></label>
               <label class="f">Program (satu per baris)<textarea id="sPrograms" style="min-height:60px"></textarea></label>
+              <div class="lbl small b" style="margin-top:10px">Penilaian adil (peringkat)</div>
+              <div class="grid3">
+                <label class="f">Min. hari dinilai<span class="h">di bawah ini = Pendatang baru</span><input id="fMinDays" type="number" min="1" max="60"></label>
+                <label class="f">Redaman k<span class="h">hari semu ke rata-rata tim</span><input id="fK" type="number" min="0" max="100" step="1"></label>
+                <label class="f">Redaman hilang setelah<span class="h">hari dinilai</span><input id="fFade" type="number" min="0" max="180"></label>
+                <label class="f">Bobot hari terakhir<span class="h">mis. 1.5</span><input id="fBoost" type="number" min="1" max="3" step="0.1"></label>
+                <label class="f">Jumlah hari terakhir<input id="fRecent" type="number" min="1" max="30"></label>
+                <label class="f">Hari pendaftaran<select id="fSkip"><option value="1">Tidak dihitung</option><option value="0">Dihitung</option></select></label>
+              </div>
               <label class="f">PIN panel baru<span class="h">kosongkan bila tidak diubah</span><input id="sPanelPin" type="password" inputmode="numeric" maxlength="6"></label>
               <div id="sErr" class="err hidden"></div>
               <div class="row" style="margin-top:10px"><button class="btn" type="submit">Simpan pengaturan</button></div>
