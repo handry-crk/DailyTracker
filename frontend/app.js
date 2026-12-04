@@ -105,6 +105,23 @@ function startQuotes() {
   S.quoteTimer = setInterval(() => { el.classList.add('out'); setTimeout(() => { i = (i + 1) % QUOTES.length; show(); }, 350); }, 7000);
 }
 
+// ---------------------------------------------------------------- mobile stacked tables
+// Marks a table so CSS can render each row as a card on phones: header texts become data-labels.
+function stackify(tbl, opts = {}) {
+  if (!tbl) return; tbl.classList.add('stack');
+  const rows = Array.from(tbl.rows); if (!rows.length) return;
+  const head = Array.from(rows[0].cells).map(c => c.textContent.trim());
+  rows[0].classList.add('hdr');
+  const hdr = opts.header != null ? opts.header : 0;
+  rows.slice(1).forEach(tr => Array.from(tr.cells).forEach((td, i) => {
+    td.setAttribute('data-label', head[i] || '');
+    if (i === hdr && opts.first !== 'label') td.classList.add('nolabel');
+    if ((opts.full || []).includes(i)) td.classList.add('full');
+    if ((opts.half || []).includes(i)) td.classList.add('half');
+  }));
+}
+function stackAll() { $$('#attention table').forEach(t => stackify(t, {full: [1]})); $$('#ranking table').forEach(t => stackify(t, {header: 1, half: [4, 5, 6, 7]})); $$('#wlaSummary table').forEach(t => stackify(t, {full: [4]})); stackify($('#memberTable')); }
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   initSw();
@@ -190,7 +207,7 @@ function render() {
   renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
-  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests();
+  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests(); stackAll();
 }
 const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
 const available = id => !$('#' + id).classList.contains('hidden');
@@ -283,6 +300,7 @@ function renderAttention() {
   const p = att.params;
   if (!att.rows.length) { el.innerHTML = `<div class="note">✅ Tidak ada anggota yang perlu perhatian (ambang: &lt; ${p.lowPct}% terisi, ${p.missStreak} hari berturut tidak lapor, tidak buka app ≥ ${p.inactiveDays} hari).</div>`; return; }
   el.innerHTML = `<h3 class="small b" style="margin:0 0 6px">🚩 Perlu perhatian <span class="muted" style="font-weight:500">— ${att.rows.length} anggota · peringatan otomatis ke Leader &amp; Manager setiap hari kerja</span></h3><div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Alasan</th><th>7 hari</th><th>30 hari</th><th>Terakhir aktif</th><th>Pengingat HP</th><th></th></tr>${att.rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td class="small">${r.reasons.map(x => `<div>• ${esc(x)}</div>`).join('')}</td><td>${r.pct7 == null ? '–' : r.pct7 + '%'}</td><td>${r.pct30 == null ? '–' : r.pct30 + '%'}</td><td class="small">${ago(r.lastSeenAt)}</td><td>${r.push ? '🔔' : '🔕'}</td><td><button class="btn sm ghost" data-window="${esc(r.memberId)}" type="button">3 hari</button></td></tr>`).join('')}</table></div>`;
+  $$('#attention table').forEach(t => stackify(t, {full: [1]}));
 }
 
 // ----- blockers
@@ -384,11 +402,11 @@ async function renderRanking() {
   $('#rankNote').classList.remove('hidden');
   $('#rankNote').innerHTML = (data.limited ? 'Anggota melihat 3 teratas dan posisi sendiri; peringkat lengkap untuk Leader &amp; Manager. ' : '') + `<b>Skor</b> = % hari kerja terisi, ${f.recentDays} hari terakhir berbobot ${f.recentBoost}×, diredam ke rata-rata tim selama ${f.fadeDays} hari pertama. Hari pendaftaran tidak dihitung. Anggota &lt; ${f.minDays} hari dinilai masuk blok Pendatang baru.` + (data.scoreStartDate ? ` Dihitung sejak ${fmtID(data.scoreStartDate, true)}.` : '');
   if (!rows.length) { $('#ranking').innerHTML = '<p class="muted small">Belum ada data.</p>'; return; }
-  const row = (r, showRank) => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td><b>${showRank ? r.rank : '–'}</b></td><td><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}${r.isNew ? ' · <span class="pill delay" style="font-size:.65rem">Baru</span>' : ''}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari dinilai</span></td><td><b>${r.score}</b><div class="tiny muted">${r.pct}% terisi</div></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`;
+  const row = (r, showRank) => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td class="hide-m"><b>${showRank ? r.rank : '–'}</b></td><td><span class="only-m b" style="color:var(--brand)">#${showRank ? r.rank : '–'} </span><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}${r.isNew ? ' · <span class="pill delay" style="font-size:.65rem">Baru</span>' : ''}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari dinilai</span></td><td><b>${r.score}</b><div class="tiny muted">${r.pct}% terisi</div></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`;
   const head = `<tr><th>#</th><th>Nama</th><th>Terisi</th><th>Skor</th><th>Tepat waktu</th><th>Streak</th><th>Rata-rata kirim</th><th>Terlewat</th></tr>`;
   let h = `<table class="tbl">${head}${ranked.map(r => row(r, true)).join('')}</table>`;
   if (fresh.length) h += `<div class="small b" style="margin:12px 0 4px">Pendatang baru <span class="muted" style="font-weight:500">— belum cukup data (&lt; ${f.minDays} hari dinilai); masuk peringkat otomatis setelah cukup</span></div><table class="tbl">${head}${fresh.map(r => row(r, false)).join('')}</table>`;
-  $('#ranking').innerHTML = h;
+  $('#ranking').innerHTML = h; $$('#ranking table').forEach(t => stackify(t, {header: 1, half: [4, 5, 6, 7]}));
 }
 $$('[data-rdays]').forEach(b => b.onclick = () => { S.rankDays = +b.dataset.rdays; $$('[data-rdays]').forEach(x => x.classList.toggle('on', x === b)); renderRanking(); });
 
@@ -451,7 +469,7 @@ function renderMemberTable() {
   $('#memberCount').textContent = `${st.team.filter(m => m.active).length} aktif · ${st.team.filter(m => !m.active).length} nonaktif`;
   const kindPill = m => m.kind === 'leader' ? '<span class="pill red">Leader</span>' : m.kind === 'manager' ? '<span class="pill red">Manager</span>' : '<span class="pill g">Anggota</span>';
   $('#memberTable').innerHTML = `<tr><th>Nama</th><th>Fungsi</th><th>Peran</th><th>Lapor</th><th>PIN</th><th>Pengingat HP</th><th>Terakhir aktif</th></tr>` + team.map(m => `<tr class="mrow ${m.active ? '' : 'inactive'}" data-mid="${esc(m.id)}"><td><b>${esc(m.name)}</b>${m.active ? '' : ' <span class="pill blocked">Nonaktif</span>'}<div class="tiny muted">${esc(m.email || '')}</div></td><td class="small">${esc(m.role)}</td><td>${kindPill(m)}</td><td class="small">${m.mustReport ? 'Wajib' : 'Pantau'}</td><td class="small">${m.needsPin ? '<span class="pill delay">belum dibuat</span>' : 'ok'}</td><td>${(st.pushCounts || {})[m.id] ? '🔔 aktif' : '<span class="muted">🔕 belum</span>'}</td><td class="small">${ago(m.lastSeenAt || m.lastLoginAt)}</td></tr>`).join('');
-  $$('#memberTable tr.mrow').forEach(tr => tr.onclick = () => openMemberDrawer(tr.dataset.mid));
+  $$('#memberTable tr.mrow').forEach(tr => tr.onclick = () => openMemberDrawer(tr.dataset.mid)); stackify($('#memberTable'));
 }
 $('#memberSearch').oninput = renderMemberTable; $('#memberInactive').onchange = renderMemberTable;
 function openMemberDrawer(mid) {
@@ -508,6 +526,7 @@ async function renderWlaSummary() {
   <div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Proses / aktivitas</th><th>FTE (WLA)</th><th>Realisasi 4 mgg</th><th>Kesimpulan</th><th>Status</th><th></th></tr>${sm.rows.map(r => { const ic = {ok:'✅', under:'⚠️', over:'🔻', nodata:'·', belum:'·'}[r.verdict] || ''; const cls = {Longgar:'L', Seimbang:'S', Padat:'P', Overload:'O'}[r.actualLabel] || ''; return `<tr class="${r.memberId === W.memberId ? 'me' : ''}"><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td>${r.processes} / ${r.tasks}<div class="tiny muted">${fmtN(r.annualMinutes)} mnt/th · ${r.hoursPerDay || 0} jam/hari</div></td><td>${r.tasks ? `<span class="fte ${r.label}">${r.fte} · ${r.label}</span>` : '<span class="pill g">Belum diisi</span>'}</td><td>${r.actual == null ? '<span class="tiny muted">belum ada laporan</span>' : `<span class="heat"><span class="c ${cls}" style="display:inline-block;padding:3px 8px;border-radius:6px;font-weight:800">${r.actual} · ${r.actualLabel}</span></span><div class="tiny muted">${r.weeksRated} mgg · ${r.avgLines != null ? r.avgLines + ' kegiatan/hari' : ''}</div>`}</td><td class="small" style="max-width:260px">${ic} ${esc(r.note)}</td><td class="small">${{empty:'—', draft:'Draft', submitted:'Dikirim', reviewed:'Direview'}[r.status] || r.status}<div class="tiny muted">${(r.updatedAt || '').slice(0, 10)}</div></td><td><button class="btn sm ghost" data-wla-open="${esc(r.memberId)}" type="button">Buka</button></td></tr>`; }).join('')}</table></div>`;
   $('#wlaZip').onclick = () => download('/api/wla/export');
   $('#wlaParams').onclick = async () => { const v = prompt('Parameter WLA (hari/tahun, menit/hari, allowance %, batas underload, batas overload, deadline YYYY-MM-DD):', `${p.daysPerYear},${p.minutesPerDay},${p.allowancePct},${p.thUnder},${p.thOver},${p.deadline || '2026-12-01'}`); if (!v) return; const parts = v.split(',').map(x => x.trim()); const [d, m, a, u, o] = parts.slice(0, 5).map(x => parseFloat(x)); try { await api('/settings', {method:'PUT', body:{wla:{daysPerYear:d, minutesPerDay:m, allowancePct:a, thUnder:u, thOver:o, deadline: parts[5] || ''}}}); toast('Parameter tersimpan'); renderWla(); } catch (e) { toast(e.message, true); } };
+  $$('#wlaSummary table').forEach(t => stackify(t, {full: [4]}));
   $$('[data-wla-open]').forEach(b => b.onclick = async () => { if (W.dirty && !confirm('Perubahan belum disimpan akan hilang. Lanjut?')) return; W.memberId = b.dataset.wlaOpen; W.dirty = false; await loadWlaEditor(W.memberId); $('#wlaEditor').scrollIntoView({behavior:'smooth', block:'start'}); });
 }
 async function loadWlaEditor(mid) {

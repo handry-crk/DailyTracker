@@ -274,6 +274,7 @@ summary{cursor:pointer;font-weight:700}
 .pushcard .grow{min-width:180px}
 .pushcard .tiny{display:block;color:var(--muted);margin-top:2px}
 
+.only-m{display:none}
 /* panel tabs */
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pcard{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
@@ -282,3 +283,25 @@ summary{cursor:pointer;font-weight:700}
 #memberTable tr.mrow{cursor:pointer}#memberTable tr.mrow:hover td{background:var(--soft)}#memberTable tr.inactive td{opacity:.55}
 .mdrawer .grid2{margin-top:6px}
 @media(max-width:719px){.pgrid{grid-template-columns:1fr}}
+
+/* ---------- mobile: data tables become stacked cards ---------- */
+@media(max-width:719px){
+  table.stack{display:block;border-collapse:separate}
+  table.stack thead,table.stack tr:first-child.hdr{display:none}
+  table.stack tbody,table.stack tr{display:block}
+  table.stack tr{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px;background:#fff}
+  table.stack tr.me{background:var(--tint)}
+  table.stack td{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border:0;font-size:.85rem}
+  table.stack td::before{content:attr(data-label);color:var(--muted);font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;flex:none;min-width:88px}
+  table.stack td.nolabel{display:block;padding-bottom:6px;border-bottom:1px dashed var(--line);margin-bottom:4px}
+  table.stack td.nolabel::before{content:none}
+  table.stack td.full{display:block}table.stack td.full::before{display:block;margin-bottom:2px}
+  table.stack td:empty{display:none}
+  table.stack td.half{display:inline-flex;width:50%;box-sizing:border-box;padding-right:10px;overflow:hidden;white-space:nowrap}table.stack td.half::before{min-width:0;margin-right:6px}table.stack td.half:nth-of-type(even){padding-right:0;padding-left:6px}
+  table.stack td.hide-m{display:none}
+  table.stack td>div,table.stack td>span{text-align:right}
+  table.stack td .tiny.muted{display:inline;margin-left:6px}
+  .only-m{display:inline}
+  .scroll table.stack{min-width:0}
+  .scroll .tbl.stack th:first-child,.scroll .tbl.stack td:first-child{position:static;background:transparent}
+}

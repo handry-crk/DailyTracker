@@ -61,6 +61,8 @@ CHANGELOG = [
     {"id": 16, "date": "2026-12-03", "title": "Ajukan cuti / izin sendiri", "kinds": [],
      "items": ["Di bagian Isi laporan ada 'Ajukan cuti / izin': pilih tanggal dan jenis (Cuti, Sakit, Izin, Dinas luar). Leader/Manager menyetujui dari Panel → Cuti; Anda dapat notifikasi.",
                "Hari yang disetujui tidak perlu diisi, tidak diingatkan, dan tidak mengurangi skor kedisiplinan. Pengajuan mundur maksimal 3 hari."]},
+    {"id": 17, "date": "2026-12-04", "title": "Tampilan HP dirapikan", "kinds": [],
+     "items": ["Tabel Peringkat, Perlu perhatian, rekap WLA, dan daftar Anggota kini tampil sebagai kartu per orang di HP — tidak ada lagi kolom sempit yang terpotong."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
