@@ -63,6 +63,9 @@ CHANGELOG = [
                "Hari yang disetujui tidak perlu diisi, tidak diingatkan, dan tidak mengurangi skor kedisiplinan. Pengajuan mundur maksimal 3 hari."]},
     {"id": 17, "date": "2026-12-04", "title": "Tampilan HP dirapikan", "kinds": [],
      "items": ["Tabel Peringkat, Perlu perhatian, rekap WLA, dan daftar Anggota kini tampil sebagai kartu per orang di HP — tidak ada lagi kolom sempit yang terpotong."]},
+    {"id": 18, "date": "2026-12-04", "title": "Pengingat pribadi saat masuk", "kinds": ["member", "leader"],
+     "items": ["Bila tingkat pengisian Anda rendah atau WLA HR belum dikirim, muncul pengingat sekali sehari saat masuk, dengan tombol langsung ke Isi laporan atau WLA.",
+               "Di bagian Isi laporan juga ada baris pengingat selama kondisinya masih berlaku."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

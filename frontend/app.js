@@ -207,7 +207,7 @@ function render() {
   renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
-  renderWla(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests(); stackAll();
+  renderWla(); renderSelfAlert(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests(); stackAll();
 }
 const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
 const available = id => !$('#' + id).classList.contains('hidden');
@@ -586,6 +586,26 @@ function animateSteps() { const li = $$('.steps-anim li'); li.forEach((el, i) =>
 // highlight the step matching the demo phase (12 s loop)
 setInterval(() => { const li = $$('.steps-anim li'); if (!li.length || $('#sec-guide').classList.contains('hidden')) return; const t = (((document.timeline && document.timeline.currentTime) || performance.now()) / 1000) % 12; const idx = t < 1 ? 0 : t < 4 ? 1 : t < 5 ? 2 : t < 6.6 ? 3 : t < 10.5 ? 4 : -1; li.forEach((el, i) => el.classList.toggle('now', i === idx)); }, 400);
 
+// ----- personal reminder on login: low fill rate / WLA not submitted (once per day)
+let selfAlertShown = false;
+function renderSelfAlert() {
+  const st = S.state, sa = st.selfAlert; if (!sa || !mustReport()) return;
+  const low = sa.lowFill, wlaMissing = sa.wla && sa.wla.status !== 'submitted' && sa.wla.status !== 'reviewed';
+  // slim banner on the form, always while the condition holds
+  const bar = $('#selfBanner');
+  if (bar) { const parts = []; if (low) parts.push(`📉 Pengisian Anda rendah: ${low.reasons.filter(x => x.includes('lapor') || x.includes('hari:')).join(' · ')}`); if (wlaMissing) parts.push(`📋 WLA HR ${sa.wla.status === 'empty' ? 'belum diisi' : 'belum dikirim ke Leader'}${sa.wla.deadline ? ' (deadline ' + fmtID(sa.wla.deadline, true) + ')' : ''} — <a href="#sec-wla">isi sekarang</a>`); bar.innerHTML = parts.join('<br>'); bar.classList.toggle('hidden', !parts.length); }
+  if (selfAlertShown || (!low && !wlaMissing)) return;
+  const key = 'dt_selfalert_' + A().id; if (localStorage.getItem(key) === st.today) return;
+  selfAlertShown = true; localStorage.setItem(key, st.today);
+  const items = [];
+  if (low) items.push(`<div class="news-item ann"><h4>📉 Tingkat pengisian Daily Tracker Anda rendah</h4><ul>${low.reasons.filter(x => x.includes('lapor') || x.includes('hari:')).map(x => `<li>${esc(x)}</li>`).join('')}${low.pct30 != null ? `<li>30 hari terakhir: ${low.pct30}% terisi (ambang ${sa.params.lowPct}%)</li>` : ''}</ul><p class="small" style="margin:6px 0 0">Laporan hanya bisa diisi untuk hari ini (sebelum ${st.settings.deadline.replace(':', '.')} WIB). Leader & Manager juga menerima daftar ini setiap pagi.</p><div class="row" style="margin-top:8px"><a class="btn sm" href="#sec-form">Isi laporan hari ini</a></div></div>`);
+  if (wlaMissing) items.push(`<div class="news-item"><h4>📋 WLA HR ${sa.wla.status === 'empty' ? 'belum diisi' : 'masih draft — belum dikirim ke Leader'}</h4><p class="small" style="margin:4px 0 0">Daftar tugas rutin Anda (Process → Activities, frekuensi, menit, periode) dipakai HR untuk mengukur beban kerja.${sa.wla.deadline ? ' Deadline: <b>' + fmtID(sa.wla.deadline) + '</b>.' : ''} Ada tombol "Saran dari laporan harian" supaya cepat.</p><div class="row" style="margin-top:8px"><a class="btn sm" href="#sec-wla">${sa.wla.status === 'empty' ? 'Isi WLA sekarang' : 'Lanjutkan & kirim WLA'}</a><a class="btn sm ghost" href="#sec-guide" id="selfWlaHelp">Cara mengisi</a></div></div>`);
+  $('#selfAlert').innerHTML = `<div class="sheet-bg" id="selfBg"><div class="sheet"><h2>Pengingat untuk ${esc(A().name)}</h2><p class="small muted" style="margin:4px 0 8px">Muncul sekali sehari selama masih ada yang perlu dikejar.</p>${items.join('')}<div class="row spread" style="margin-top:14px"><span class="tiny muted">Bukan hukuman — supaya tidak tertinggal.</span><button class="btn ghost" id="selfOk" type="button">Nanti</button></div></div></div>`;
+  const close = () => { $('#selfAlert').innerHTML = ''; };
+  $('#selfOk').onclick = close;
+  $$('#selfAlert a[href^="#sec-"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const id = a.getAttribute('href').slice(1); close(); showSection(id, true); if (a.id === 'selfWlaHelp') openGuideTab('wla'); }));
+}
+
 // ----- "Yang baru" (changelog + pengumuman), shown once after login
 let newsShown = false;
 function renderNews() {
@@ -596,6 +616,7 @@ function renderNews() {
   const logHtml = (st.changelog || []).map(c => `<div class="news-item"><h4>${esc(c.title)}</h4><div class="d">${esc(c.date)}</div><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
   all.innerHTML = (annHtml || logHtml) ? (annHtml ? '<div class="small b" style="margin-top:6px">Pengumuman</div>' + annHtml : '') + (logHtml ? '<div class="small b" style="margin-top:10px">Pembaruan aplikasi</div>' + logHtml : '') : '<p class="muted small">Belum ada pembaruan.</p>';
   if (!isMember() || newsShown) return;
+  if ($('#selfAlert').innerHTML) { const once = () => { setTimeout(() => { if (!$('#selfAlert').innerHTML) renderNews(); }, 400); }; $('#selfOk') && $('#selfOk').addEventListener('click', once); $$('#selfAlert a').forEach(a => a.addEventListener('click', once)); return; }
   const fresh = (st.changelog || []).filter(c => c.id > (st.changelogSeen || 0));
   const freshAnn = anns.filter(a => a.publishedAt > (st.announceSeenAt || '') && a.createdBy !== A().name);
   if (!fresh.length && !freshAnn.length) return;

@@ -72,7 +72,7 @@ def test_wla_suggest_and_export(c):
 def test_changelog_and_announcements(c):
     at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
     st = c.get("/api/state", headers=H(r["token"])).json()
-    assert st["changelogSeen"] == 0 and len(st["changelog"]) >= 5 and all("leader" not in x["kinds"] for x in st["changelog"])
+    assert st["changelogSeen"] == 0 and len(st["changelog"]) >= 5 and all(not x["kinds"] or "member" in x["kinds"] for x in st["changelog"])
     lead = c.get("/api/state", headers=H(a["token"])).json()
     assert any("leader" in x["kinds"] for x in lead["changelog"])
     top = max(x["id"] for x in st["changelog"])
@@ -219,3 +219,16 @@ def test_leave_requests(c):
     assert dec["status"] == "rejected" and any(d[0] == "rani" and "ditolak" in d[1] for d in delivered)
     mine = c.get("/api/leave-requests", headers=H(r["token"])).json(); assert len(mine["requests"]) == 3
     push.transport = None
+
+
+def test_self_alert(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer"); m = reg(c, "Handry", "Marketing Manager")
+    for d in (TUE, WED, THU): at(d, "15:00"); submit(c, a["token"])
+    at(FRI, "10:00")
+    st = c.get("/api/state", headers=H(r["token"])).json()
+    sa = st["selfAlert"]; assert sa["lowFill"] and sa["lowFill"]["missStreak"] == 3 and sa["wla"]["status"] == "empty"
+    st = c.get("/api/state", headers=H(a["token"])).json()
+    assert st["selfAlert"]["lowFill"] is None and st["selfAlert"]["wla"]["status"] == "empty"
+    c.put("/api/wla/me", json={"tasks": [{"process": "P", "activity": "x", "freq": 1, "minutes": 30, "period": "Daily"}], "status": "submitted"}, headers=H(a["token"]))
+    assert c.get("/api/state", headers=H(a["token"])).json()["selfAlert"]["wla"]["status"] == "submitted"
+    assert "selfAlert" not in c.get("/api/state", headers=H(m["token"])).json()

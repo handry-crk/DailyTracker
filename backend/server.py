@@ -250,6 +250,16 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
     elif is_member(actor):
         wl = logic.workload(team, all_reps, blockers, leaves, s, date, 8)
         out["workload"] = {"weeks": wl["weeks"], "rows": [r for r in wl["rows"] if r["memberId"] == actor["id"]], "summary": None}
+    if is_member(actor) and actor.get("mustReport", True):
+        att = logic.attention(team, all_reps, leaves, s, today, hhmm_now(), out["pushCounts"])
+        mine_att = next((r for r in att["rows"] if r["memberId"] == actor["id"]), None)
+        wdoc = await wla.get(actor["id"])
+        wp = wla_params(s)
+        out["selfAlert"] = {
+            "lowFill": {k: mine_att[k] for k in ("reasons", "missStreak", "pct7", "pct30")} if mine_att and any(("tidak lapor" in x or "hari:" in x) for x in mine_att["reasons"]) else None,
+            "wla": {"status": wdoc.get("status") if wdoc["tasks"] else "empty", "tasks": len(wdoc["tasks"]), "deadline": wp.get("deadline", "")},
+            "params": att["params"],
+        }
     return out
 
 
