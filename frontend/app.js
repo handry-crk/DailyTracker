@@ -183,7 +183,7 @@ const mustReport = () => isMember() && me() && me().mustReport;
 
 function render() {
   const st = S.state, a = A();
-  $('#hdrDate').textContent = fmtID(st.today) + ' (hari ini)';
+  $('#hdrDate').textContent = window.innerWidth < 720 ? fmtID(st.today, true) : fmtID(st.today) + ' (hari ini)';
   $('#hdrDeadline').textContent = st.settings.deadline.replace(':', '.');
   $('#appName').textContent = st.settings.appName || 'Daily Tracker';
   $('#userBox').classList.remove('hidden');
@@ -225,7 +225,7 @@ function showSection(id, scrollTop) {
   if (id === 'sec-guide') { const on = $('#guideTabs button.on'); if (on && on.dataset.tab === 'mulai') animateSteps(); }
   updateFab();
 }
-function updateFab() { const st = S.state; if (!st) return; const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today); $('#fab').classList.toggle('hidden', !(mustReport() && !filled && !S.editing && S.section !== 'sec-form' && window.innerWidth < 720)); }
+function updateFab() { const st = S.state; if (!st) return; const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today); $('#fab').classList.toggle('hidden', !(mustReport() && st.isWorkday && !filled && !S.editing && S.section !== 'sec-form' && window.innerWidth < 720)); }
 $('#btnWelcomeClose').onclick = () => { localStorage.setItem('dt_welcome_' + A().id, '1'); $('#sec-welcome').classList.add('hidden'); };
 
 // ----- form
@@ -280,13 +280,20 @@ $('#fab').onclick = () => showSection('sec-form', true);
 function renderStatus() {
   const st = S.state, s = st.status;
   $('#statusDate').textContent = fmtID(st.today);
+  const visitor = !isMember() && !priv();
+  if (!st.isWorkday) {
+    $('#statusTiles').innerHTML = `<div class="tile" style="grid-column:1/-1"><div class="n" style="font-size:1.2rem">Bukan hari kerja</div><div class="l">${fmtID(st.today)}</div><div class="s">Tidak ada laporan yang ditagih hari ini. ${s.filled ? s.filled + ' anggota tetap mengisi.' : ''}</div></div>`;
+    $('#statusChips').innerHTML = s.filledMembers.length ? `<div class="chips">${s.filledMembers.map(m => `<span class="chip ok">${esc(m.name)}</span>`).join('')}</div>` : '';
+    $('#statusLine').textContent = ''; renderAttention(); return;
+  }
+  const alarm = st.settings.preReminderTime ? st.now >= st.settings.preReminderTime : st.now >= st.settings.deadline;
   const tiles = [
     [s.filled, 'Sudah mengisi', `dari ${s.total} anggota wajib lapor`, 'ok'],
-    [s.missing, 'Belum mengisi', s.missing ? 'kejar sebelum batas' : 'semua sudah 🎉', s.missing ? 'warn' : 'ok'],
+    [s.missing, 'Belum mengisi', s.missing ? (alarm ? 'kejar sebelum batas' : 'batas ' + st.settings.deadline.replace(':', '.') + ' WIB') : 'semua sudah 🎉', s.missing ? (alarm ? 'warn' : '') : 'ok'],
     [s.ontrack, 'On track', '', 'ok'],
     [s.delayBlocked, 'Delay / Blocked', s.delayBlocked ? 'perlu perhatian Leader' : '', s.delayBlocked ? 'warn' : '']];
   $('#statusTiles').innerHTML = tiles.map(([n, l, sub, cls]) => `<div class="tile ${cls}"><div class="n">${n}</div><div class="l">${l}</div><div class="s">${esc(sub)}</div></div>`).join('');
-  $('#statusChips').innerHTML = `<div class="chips">${s.missingMembers.map(m => `<span class="chip bad">${esc(m.name)}</span>`).join('')}${s.onLeave.map(m => `<span class="chip lv">${esc(m.name)} · cuti</span>`).join('')}${s.filledMembers.map(m => `<span class="chip ok">${esc(m.name)}</span>`).join('')}</div>`;
+  $('#statusChips').innerHTML = visitor ? '<p class="small muted">Masuk untuk melihat nama anggota.</p>' : `<div class="chips">${s.missingMembers.map(m => `<span class="chip ${alarm ? 'bad' : ''}">${esc(m.name)}</span>`).join('')}${s.onLeave.map(m => `<span class="chip lv">${esc(m.name)} · cuti</span>`).join('')}${s.filledMembers.map(m => `<span class="chip ok">${esc(m.name)}</span>`).join('')}</div>`;
   const pct = s.total ? Math.round(100 * s.filled / s.total) : 0;
   renderAttention();
   $('#statusLine').textContent = s.total ? `${pct}% tim sudah melapor hari ini${st.now >= st.settings.deadline ? ' — batas waktu sudah lewat' : ' — batas ' + st.settings.deadline.replace(':', '.') + ' WIB'}.` : 'Belum ada anggota wajib lapor.';
@@ -357,7 +364,7 @@ function renderTeam() {
     const leaveIds = new Set((status ? status.onLeave : []).map(m => m.id));
     html += missing.map(m => { const joinedAfter = (m.createdAt || '').slice(0, 10) > st.date; const lbl = leaveIds.has(m.id) ? 'Cuti / izin' : joinedAfter ? 'Belum bergabung' : (archive || st.now >= st.settings.deadline ? 'Tidak lapor' : 'Belum mengisi');
       return `<div class="rep empty"><div class="top"><span class="nm">${esc(m.name)}</span><span class="tiny">${esc(m.role)}</span><span class="pill g" style="margin-left:auto">${lbl}</span>${priv() ? `<button class="btn sm ghost" data-window="${esc(m.id)}" type="button">3 hari terakhir</button>` : ''}</div></div>`; }).join('');
-  } else if (!reps.length) html = '<p class="muted small">Belum ada laporan.</p>';
+  } else if (!reps.length) html = '<p class="muted small">Masuk untuk melihat laporan tim.</p>';
   if (!st.isWorkday && !reps.length) html = '<p class="muted small">Bukan hari kerja.</p>' + html;
   $('#teamList').innerHTML = html || '<p class="muted small">Belum ada laporan untuk tanggal ini.</p>';
 }
@@ -377,19 +384,22 @@ function closeDrawer() { $('#drawer').innerHTML = ''; document.body.style.overfl
 function renderGrid() {
   const g = S.state.grid;
   const rows = g.rows.filter(r => !S.filter || S.state.team.find(m => m.id === r.memberId && m.role === S.filter));
-  const el = $('#grid7'); el.style.gridTemplateColumns = `minmax(110px,1fr) repeat(7,34px) 60px`;
+  const el = $('#grid7'); if (!g.rows.length) { el.innerHTML = '<p class="muted small">Masuk untuk melihat kedisiplinan per anggota.</p>'; el.style.display = 'block'; return; } el.style.display = 'grid'; el.style.gridTemplateColumns = `minmax(110px,170px) repeat(7,34px) 60px`;
   el.innerHTML = `<div></div>${g.days.map(d => `<div class="hd">${fmtID(d, true).slice(0, 3)}<br>${d.slice(8)}</div>`).join('')}<div class="hd">hari</div>` +
-    rows.map(r => `<div class="nm ${r.memberId === A().id ? 'red' : ''}">${esc(r.name)}</div>${r.cells.map(c => `<div class="dot ${c}" title="${c}"></div>`).join('')}<div class="tiny muted" style="text-align:center">${r.filled}/${r.due}</div>`).join('');
+    rows.map((r, i) => `<div class="nm ${r.memberId === A().id ? 'red' : ''} ${i % 2 ? 'alt' : ''}">${esc(r.name)}</div>${r.cells.map(c => `<div class="dot ${c} ${i % 2 ? 'alt' : ''}" title="${c}"></div>`).join('')}<div class="tiny muted ${i % 2 ? 'alt' : ''}" style="text-align:center">${r.filled}/${r.due}</div>`).join('');
 }
 
 // ----- trends
 function renderTrends() {
   const t = S.state.trends, mobile = window.innerWidth < 720, wk = mobile ? t.weeks.slice(-4) : t.weeks, off = t.weeks.length - wk.length;
   if (!t.rows.length) { $('#trends').innerHTML = '<p class="muted small">Belum ada data KPI.</p>'; return; }
-  let h = `<table class="tbl"><tr><th>Fungsi</th><th>KPI</th>${wk.map((w, i) => `<th class="${i === wk.length - 1 ? 'red' : ''}" style="text-align:right">${w.slice(5)}</th>`).join('')}</tr>`;
+  const cur = wk.length - 1;
+  let h = `<table class="tbl trend"><tr><th>Fungsi</th><th>KPI</th>${wk.map((w, i) => `<th class="${i === cur ? 'cur' : ''}" style="text-align:right">${i === cur ? 'Minggu ini' : w.slice(5)}</th>`).join('')}</tr>`;
   for (const r of t.rows) {
-    h += `<tr><td><b>${esc(r.role)}</b></td><td>Laporan</td>${r.reports.slice(off).map(v => `<td style="text-align:right">${v}</td>`).join('')}</tr>`;
-    for (const k of r.kpis) h += `<tr><td></td><td>${esc(k.label)}</td>${k.values.slice(off).map((v, i) => `<td style="text-align:right;${i === wk.length - 1 ? 'background:var(--tint);font-weight:700' : ''}">${fmtN(v)}</td>`).join('')}</tr>`;
+    const first = r.reports.findIndex(v => v > 0);   // weeks before the function's first report are shown as "–"
+    const cell = (v, i, bold) => { const gi = i + off; return `<td class="${i === cur ? 'cur' : ''}" style="text-align:right;${bold ? 'font-weight:700' : ''}">${first >= 0 && gi < first ? '<span class="muted">–</span>' : fmtN(v)}</td>`; };
+    h += `<tr><td><b>${esc(r.role)}</b></td><td class="klabel">Laporan</td>${r.reports.slice(off).map((v, i) => cell(v, i, false)).join('')}</tr>`;
+    for (const k of r.kpis) h += `<tr><td></td><td class="klabel">${esc(k.label)}</td>${k.values.slice(off).map((v, i) => cell(v, i, i === cur)).join('')}</tr>`;
   }
   $('#trends').innerHTML = h + '</table>';
 }
@@ -401,7 +411,7 @@ async function renderRanking() {
   const f = Object.assign({k: 10, minDays: 10, recentBoost: 1.5, recentDays: 7, fadeDays: 30}, S.state.settings.fair || {});
   $('#rankNote').classList.remove('hidden');
   $('#rankNote').innerHTML = (data.limited ? 'Anggota melihat 3 teratas dan posisi sendiri; peringkat lengkap untuk Leader &amp; Manager. ' : '') + `<b>Skor</b> = % hari kerja terisi, ${f.recentDays} hari terakhir berbobot ${f.recentBoost}×, diredam ke rata-rata tim selama ${f.fadeDays} hari pertama. Hari pendaftaran tidak dihitung. Anggota &lt; ${f.minDays} hari dinilai masuk blok Pendatang baru.` + (data.scoreStartDate ? ` Dihitung sejak ${fmtID(data.scoreStartDate, true)}.` : '');
-  if (!rows.length) { $('#ranking').innerHTML = '<p class="muted small">Belum ada data.</p>'; return; }
+  if (!rows.length) { $('#ranking').innerHTML = `<p class="muted small">${(!isMember() && !priv()) ? 'Masuk untuk melihat peringkat.' : 'Belum ada data.'}</p>`; return; }
   const row = (r, showRank) => `<tr class="${r.memberId === A().id ? 'me' : ''}"><td class="hide-m"><b>${showRank ? r.rank : '–'}</b></td><td><span class="only-m b" style="color:var(--brand)">#${showRank ? r.rank : '–'} </span><b>${esc(r.name)}</b>${r.memberId === A().id ? ' <span class="tiny red">(Anda)</span>' : ''}<div class="tiny muted">${esc(r.role)}${r.isNew ? ' · <span class="pill delay" style="font-size:.65rem">Baru</span>' : ''}</div></td><td><div class="bar"><i style="width:${r.pct}%"></i></div><span class="tiny">${r.filled} dari ${r.due} hari dinilai</span></td><td><b>${r.score}</b><div class="tiny muted">${r.pct}% terisi</div></td><td>${r.onTimePct}%</td><td><span class="pill ${r.streak >= 5 ? 'ontrack' : 'g'}">${r.streak}🔥</span></td><td>${r.avgTime ? r.avgTime.replace(':', '.') : '–'}</td><td>${r.missed}</td></tr>`;
   const head = `<tr><th>#</th><th>Nama</th><th>Terisi</th><th>Skor</th><th>Tepat waktu</th><th>Streak</th><th>Rata-rata kirim</th><th>Terlewat</th></tr>`;
   let h = `<table class="tbl">${head}${ranked.map(r => row(r, true)).join('')}</table>`;

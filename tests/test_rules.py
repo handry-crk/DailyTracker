@@ -244,8 +244,10 @@ def test_view_only_redacts(c):
     at(MON, "10:00"); r = reg(c, "Rani", "KOL Officer"); submit(c, r["token"], activity="Rahasia dapur", blocker="Butuh laptop")
     v = c.post("/api/auth/view").json()["token"]
     st = c.get("/api/state", headers=H(v)).json()
-    assert st["reports"][0]["code"] == "KOLO 001" and "activity" not in st["reports"][0] and st["blockersOpen"] == []
-    assert c.get("/api/state").json()["status"]["filled"] == 1
+    # visitors get team totals only: no names, reports, grid rows or ranking
+    assert st["reports"] == [] and st["team"] == [] and st["grid"]["rows"] == [] and st["ranking"] == [] and st["blockersOpen"] == []
+    assert st["status"]["filled"] == 1 and st["status"]["missingMembers"] == [] and st["status"]["filledMembers"] == []
+    assert c.get("/api/state").json()["status"]["filled"] == 1 and c.get("/api/state").json()["team"] == []
     assert c.get("/api/reports/mine").status_code == 401
 
 

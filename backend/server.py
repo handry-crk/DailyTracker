@@ -215,19 +215,20 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
     if not privileged(actor): rk = logic.limit_ranking(rk, actor.get("id"))
     wd = s.get("workDays", [1, 2, 3, 4, 5])
     quick = [today] + workdays_back(today, 3, wd)
+    visitor = not (is_member(actor) or privileged(actor))
     out = {
         "today": today, "date": date, "dateLabel": fmt_id(date), "now": hhmm_now(), "isWorkday": is_workday(date, wd),
         "settings": svc.public_settings(s),
         "actor": {"kind": actor["kind"], "id": actor.get("id"), "name": actor.get("name"), "role": actor.get("role")},
-        "team": [svc.public_member(m) for m in team],
-        "status": logic.status_summary(team, reps_today, leaves, today),
+        "team": [] if visitor else [svc.public_member(m) for m in team],
+        "status": (lambda st: {**st, "filledMembers": [], "missingMembers": [], "onLeave": []} if visitor else st)(logic.status_summary(team, reps_today, leaves, today)),
         "statusForDate": logic.status_summary(team, reps_date, leaves, date) if date != today else None,
-        "reports": [r if is_member(actor) or privileged(actor) else redact(r) for r in reps_date],
+        "reports": [] if visitor else reps_date,
         "blockersOpen": [b for b in blockers if b["status"] == "open"] if is_member(actor) or privileged(actor) else [],
         "blockersDone": [b for b in blockers if b["status"] == "done" and (b.get("resolvedAt") or "")[:10] >= add_days(today, -14)] if privileged(actor) or is_member(actor) else [],
         "leaves": leaves if privileged(actor) else [l for l in leaves if l["memberId"] == actor.get("id")],
-        "grid": logic.grid7(team, reps_window, leaves, s, date, today),
-        "ranking": rk, "trends": logic.trends(team, all_reps, date, 8),
+        "grid": {"days": [], "rows": []} if visitor else logic.grid7(team, reps_window, leaves, s, date, today),
+        "ranking": [] if visitor else rk, "trends": logic.trends(team, all_reps, date, 8),
         "quickDates": [{"date": d, "label": "Hari ini" if d == today else f"H-{i}", "sub": fmt_id(d, short=True)} for i, d in enumerate(quick)],
         "nextCode": None,
         "changelog": for_kind(actor["kind"]) if actor["kind"] != "anon" else [],

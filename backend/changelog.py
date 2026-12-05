@@ -66,6 +66,10 @@ CHANGELOG = [
     {"id": 18, "date": "2026-12-04", "title": "Pengingat pribadi saat masuk", "kinds": ["member", "leader"],
      "items": ["Bila tingkat pengisian Anda rendah atau WLA HR belum dikirim, muncul pengingat sekali sehari saat masuk, dengan tombol langsung ke Isi laporan atau WLA.",
                "Di bagian Isi laporan juga ada baris pengingat selama kondisinya masih berlaku."]},
+    {"id": 19, "date": "2026-12-05", "title": "Tampilan diselaraskan dengan tone CRK", "kinds": [],
+     "items": ["Warna mengikuti pedoman CRK (cream + merah bata), header HP lebih ringkas, baris menu diberi tanda bisa digeser.",
+               "Hari ini: pada hari libur tampil 'Bukan hari kerja' tanpa daftar yang ditagih; nama yang belum mengisi baru berwarna merah setelah jam pengingat 20.00.",
+               "Mode 'Lihat dashboard saja' kini hanya menampilkan angka tim, tanpa nama anggota. Tren: minggu sebelum fungsi mulai memakai tracker ditandai '–', minggu ini diberi bingkai."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
