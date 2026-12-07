@@ -581,6 +581,26 @@ async def wla_summary(actor=Depends(actor_from)):
     return await wla.summary(await svc.team(), await svc.settings())
 
 
+@app.put("/api/wla/params")
+async def wla_set_params(p: dict, actor=Depends(actor_from)):
+    """Parameter rumus FTE — boleh diubah Leader/Manager/panel dan HR."""
+    if not wla_reader(actor): raise ApiError("Hanya Leader/Manager atau HR", 403)
+    allowed = {k: p[k] for k in ("daysPerYear", "minutesPerDay", "allowancePct", "thUnder", "thOver", "deadline", "periodDays", "department", "category") if k in p}
+    if not allowed: raise ApiError("Tidak ada parameter yang diubah")
+    for k in ("daysPerYear", "minutesPerDay"):
+        if k in allowed and not (1 <= float(allowed[k]) <= 1000): raise ApiError(f"{k} di luar batas")
+    if "allowancePct" in allowed and not (0 <= float(allowed["allowancePct"]) <= 60): raise ApiError("Allowance 0–60%")
+    if "thUnder" in allowed or "thOver" in allowed:
+        cur = wla_params(await svc.settings()); u = float(allowed.get("thUnder", cur["thUnder"])); o = float(allowed.get("thOver", cur["thOver"]))
+        if not (0 < u < o <= 5): raise ApiError("Batas harus 0 < underload < overload ≤ 5")
+    if "periodDays" in allowed:
+        pdm = allowed["periodDays"]
+        if not isinstance(pdm, dict) or any(k not in PERIODS or not (0.5 <= float(v) <= 400) for k, v in pdm.items()): raise ApiError("Hari per periode tidak valid")
+    s = await svc.save_settings({"wla": allowed})
+    await svc.audit(actor, "Ubah parameter WLA", ", ".join(f"{k}={v}" for k, v in allowed.items()))
+    svc.notify(); return wla_params(s)
+
+
 @app.get("/api/wla/members/{member_id}")
 async def wla_member(member_id: str, actor=Depends(actor_from)):
     if not wla_reader(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager atau HR", 403)

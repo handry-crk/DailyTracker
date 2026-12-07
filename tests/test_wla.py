@@ -268,3 +268,22 @@ def test_hr_access(c):
     c.put("/api/settings", json={"hrPin": "", "hrPinClear": True}, headers=H(a["token"]))
     assert c.get("/api/state", headers=H(h)).status_code == 401
     assert c.post("/api/auth/hr-login", json={"pin": "778899"}).status_code == 403
+
+
+def test_hr_can_adjust_fte_params(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    c.put("/api/wla/me", json={"tasks": TASKS}, headers=H(r["token"]))
+    c.put("/api/settings", json={"hrPin": "778899"}, headers=H(a["token"]))
+    h = c.post("/api/auth/hr-login", json={"pin": "778899"}).json()["token"]
+    assert c.put("/api/wla/params", json={"daysPerYear": 250}, headers=H(r["token"])).status_code == 403
+    assert c.put("/api/wla/params", json={"thUnder": 1.5, "thOver": 1.2}, headers=H(h)).status_code == 400
+    assert c.put("/api/wla/params", json={"periodDays": {"Daily": 0}}, headers=H(h)).status_code == 400
+    p = c.put("/api/wla/params", json={"daysPerYear": 250, "allowancePct": 0, "periodDays": {"Weekly": 5, "Monthly": 21}}, headers=H(h)).json()
+    assert p["daysPerYear"] == 250 and p["allowancePct"] == 0 and p["periodDays"]["Monthly"] == 21 and p["periodDays"]["Daily"] == 1
+    sm = c.get("/api/wla/summary", headers=H(h)).json()
+    row = next(x for x in sm["rows"] if x["memberId"] == "rani")
+    # 60*50 + 30*50 + 180*250 + 120*250/21 = 3000+1500+45000+1428.6 = 50929 ; avail 250*480 = 120000 → 0.42
+    assert row["availableMinutes"] == 120000 and row["annualMinutes"] == 50929 and row["fte"] == 0.42
+    assert c.put("/api/settings", json={"deadline": "22:00"}, headers=H(h)).status_code == 403   # still no general settings
+    logs = c.get("/api/state", headers=H(a["token"])).json()["auditLogs"]
+    assert any(l["action"] == "Ubah parameter WLA" and l["actor"] == "HR" for l in logs)

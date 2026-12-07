@@ -73,6 +73,8 @@ CHANGELOG = [
     {"id": 20, "date": "2026-12-07", "title": "Akses khusus HR untuk WLA", "kinds": ["leader", "manager"],
      "items": ["Panel → Jadwal & pengingat → Lainnya: atur PIN akses HR. HR masuk dari halaman depan lewat 'Akses HR (WLA)' dan hanya melihat rekap WLA, membuka daftar tugas per orang (baca saja), dan mengunduh Excel/ZIP — tanpa laporan harian, peringkat, atau Panel.",
                "Tombol 'Salin pesan untuk HR' menyiapkan teks undangan; kirim PIN-nya lewat jalur terpisah. Setiap HR masuk dan mengunduh tercatat di riwayat."]},
+    {"id": 21, "date": "2026-12-07", "title": "HR bisa mengatur rumus FTE", "kinds": ["leader", "manager"],
+     "items": ["Tombol 'Parameter rumus FTE' di WLA HR kini berupa form lengkap (hari/tahun, menit/hari, allowance, batas Underload/Overload, hari per periode, deadline, nama departemen) dan bisa dipakai HR maupun Leader/Manager. Perubahan tercatat di riwayat; ada tombol kembalikan bawaan."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
