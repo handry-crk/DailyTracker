@@ -49,7 +49,8 @@
         <button class="btn" type="submit" style="width:100%;margin-top:14px">Daftar &amp; masuk</button>
       </form>
       <p class="small muted" style="margin:14px 0 0">Lupa PIN? Minta Leader mereset dari Panel, lalu masuk dengan PIN baru.</p>
-      <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnView" type="button">Lihat dashboard saja</button><button class="btn ghost sm" id="btnPanelPin" type="button">Masuk dengan PIN panel</button></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnView" type="button">Lihat dashboard saja</button><button class="btn ghost sm" id="btnPanelPin" type="button">Masuk dengan PIN panel</button><button class="btn ghost sm" id="btnHrPin" type="button">Akses HR (WLA)</button></div>
+      <form id="formHr" class="hidden" style="margin-top:8px"><label class="f">PIN HR<span class="h">hanya melihat &amp; mengunduh WLA, tanpa laporan harian</span><input id="hrPin" type="password" inputmode="numeric" maxlength="8"></label><div id="hrErr" class="err hidden"></div><button class="btn sec" type="submit" style="margin-top:8px">Masuk sebagai HR</button></form>
       <form id="formPanel" class="hidden" style="margin-top:8px"><label class="f">PIN panel<input id="panelPin" type="password" inputmode="numeric" maxlength="6"></label><div id="panelErr" class="err hidden"></div><button class="btn sec" type="submit" style="margin-top:8px">Buka panel</button></form>
     </div>
   </section>
@@ -323,6 +324,8 @@
               <div class="pcard"><h3>Lainnya</h3>
                 <label class="f">Program<span class="h">pilihan di form laporan, satu per baris</span><textarea id="sPrograms" style="min-height:70px"></textarea></label>
                 <label class="f">PIN panel baru<span class="h">kosongkan bila tidak diubah</span><input id="sPanelPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
+                <label class="f">PIN akses HR<span class="h" id="hrHint">HR masuk dari halaman depan → "Akses HR (WLA)": hanya melihat &amp; mengunduh WLA. Kosongkan bila tidak diubah.</span><input id="sHrPin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+                <div class="row"><label class="small"><input id="sHrClear" type="checkbox"> matikan akses HR</label><button class="btn sm ghost" id="hrLink" type="button">Salin pesan untuk HR</button></div>
               </div>
               <div class="pcard"><h3>Penilaian adil (peringkat)</h3>
                 <p class="tiny muted" style="margin:0 0 4px">Skor = % terisi berbobot, diredam ke rata-rata tim selama hari-hari pertama; anggota di bawah minimum hari masuk blok Pendatang baru.</p>

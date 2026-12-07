@@ -242,3 +242,29 @@ def test_replace_email_domain(c):
     assert res["changed"] == 2
     team = {m["id"]: m for m in c.get("/api/state", headers=H(a["token"])).json()["team"]}
     assert team["rani"]["email"] == "rani@citarasakuliner.com" and team["bima"]["email"] == "bima@gmail.com"
+
+
+def test_hr_access(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    submit(c, r["token"], activity="Rahasia harian")
+    c.put("/api/wla/me", json={"tasks": TASKS, "status": "submitted"}, headers=H(r["token"]))
+    assert c.post("/api/auth/hr-login", json={"pin": "1234"}).status_code == 403          # not enabled yet
+    assert c.put("/api/settings", json={"hrPin": "12"}, headers=H(a["token"])).status_code == 400
+    s = c.put("/api/settings", json={"hrPin": "778899"}, headers=H(a["token"])).json(); assert s["hrEnabled"] and "hrPinHash" not in s
+    assert c.post("/api/auth/hr-login", json={"pin": "000000"}).status_code == 401
+    h = c.post("/api/auth/hr-login", json={"pin": "778899"}).json()["token"]
+    st = c.get("/api/state", headers=H(h)).json()
+    assert st["actor"]["kind"] == "hr" and st["reports"] == [] and st["ranking"] == [] and st["grid"]["rows"] == [] and "attention" not in st
+    assert [m["id"] for m in st["team"]] and "email" not in st["team"][0]
+    sm = c.get("/api/wla/summary", headers=H(h)).json(); assert any(x["memberId"] == "rani" and x["tasks"] == 4 for x in sm["rows"])
+    assert c.get("/api/wla/members/rani", headers=H(h)).json()["tasks"][0]["activity"] == TASKS[0]["activity"]
+    assert c.put("/api/wla/members/rani", json={"tasks": []}, headers=H(h)).status_code == 403     # read-only
+    assert c.get("/api/wla/export?memberId=rani", headers=H(h)).status_code == 200
+    assert c.get("/api/wla/export", headers=H(h)).headers["content-type"].startswith("application/zip")
+    for path in ("/api/reports?date=" + MON, "/api/ranking", "/api/texts", "/api/push/status", "/api/leave-requests", "/api/backup"):
+        assert c.get(path, headers=H(h)).status_code in (401, 403), path
+    assert c.put("/api/settings", json={"deadline": "22:00"}, headers=H(h)).status_code == 403
+    # disable
+    c.put("/api/settings", json={"hrPin": "", "hrPinClear": True}, headers=H(a["token"]))
+    assert c.get("/api/state", headers=H(h)).status_code == 401
+    assert c.post("/api/auth/hr-login", json={"pin": "778899"}).status_code == 403

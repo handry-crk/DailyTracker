@@ -178,6 +178,10 @@ def panel_token(settings):
     return f"p.{sign('p|' + str(settings.get('panelPinHash') or ''))}"
 
 
+def hr_token(settings):
+    return f"h.{sign('h|' + str(settings.get('hrPinHash') or ''))}"
+
+
 def view_token():
     return "v.view"
 

@@ -14,7 +14,7 @@ from .jobs import Jobs
 from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte
 from .changelog import for_kind, LATEST
 from .push import Push, keys as vapid_keys
-from .util import (new_id as new_id_, today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
+from .util import (new_id as new_id_, hr_token, today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
                    workdays_back, is_workday, Clock, now_iso)
 from . import logic
 
@@ -88,11 +88,17 @@ async def actor_from(authorization: Optional[str] = Header(None)):
         s = await svc.settings()
         if panel_token(s) == tok: return {"kind": "panel", "name": "Panel", "id": "panel"}
         raise ApiError("Sesi panel tidak valid", 401)
+    if tok.startswith("h."):
+        s = await svc.settings()
+        if s.get("hrPinHash") and hr_token(s) == tok: return {"kind": "hr", "name": "HR", "id": "hr"}
+        raise ApiError("Sesi HR tidak valid", 401)
     if tok == view_token(): return {"kind": "view", "name": "Pengunjung"}
     raise ApiError("Sesi tidak valid", 401)
 
 
 def privileged(a): return a.get("kind") in ("leader", "manager", "panel")
+def is_hr(a): return a.get("kind") == "hr"
+def wla_reader(a): return privileged(a) or is_hr(a)
 def is_member(a): return a.get("kind") in ("member", "leader", "manager")
 
 
@@ -102,6 +108,10 @@ def require_priv(a):
 
 def require_member(a):
     if not is_member(a): raise ApiError("Silakan masuk terlebih dahulu", 401)
+
+
+def no_hr(a):
+    if is_hr(a): raise ApiError("Akses HR hanya untuk WLA", 403)
 
 
 class RegisterIn(BaseModel):
@@ -152,6 +162,15 @@ async def panel_login(p: PinIn):
     s = await svc.settings()
     if not pin_verify(s.get("panelPinHash"), p.pin): raise ApiError("PIN panel salah", 401)
     return {"token": panel_token(s)}
+
+
+@app.post("/api/auth/hr-login")
+async def hr_login(p: PinIn):
+    s = await svc.settings()
+    if not s.get("hrPinHash"): raise ApiError("Akses HR belum diaktifkan. Minta Leader/Manager mengatur PIN HR di Panel.", 403)
+    if not pin_verify(s.get("hrPinHash"), p.pin): raise ApiError("PIN HR salah", 401)
+    await svc.audit({"name": "HR", "id": "hr"}, "Masuk HR", "akses WLA")
+    return {"token": hr_token(s)}
 
 
 @app.post("/api/auth/view")
@@ -215,20 +234,20 @@ async def state(date: Optional[str] = None, actor=Depends(actor_from)):
     if not privileged(actor): rk = logic.limit_ranking(rk, actor.get("id"))
     wd = s.get("workDays", [1, 2, 3, 4, 5])
     quick = [today] + workdays_back(today, 3, wd)
-    visitor = not (is_member(actor) or privileged(actor))
+    visitor = not (is_member(actor) or privileged(actor) or is_hr(actor))
     out = {
         "today": today, "date": date, "dateLabel": fmt_id(date), "now": hhmm_now(), "isWorkday": is_workday(date, wd),
         "settings": svc.public_settings(s),
         "actor": {"kind": actor["kind"], "id": actor.get("id"), "name": actor.get("name"), "role": actor.get("role")},
-        "team": [] if visitor else [svc.public_member(m) for m in team],
+        "team": [] if visitor else ([{"id": m["id"], "name": m["name"], "role": m["role"], "active": m.get("active", True), "mustReport": m.get("mustReport", True), "kind": logic.role_kind(m["role"])} for m in team] if is_hr(actor) else [svc.public_member(m) for m in team]),
         "status": (lambda st: {**st, "filledMembers": [], "missingMembers": [], "onLeave": []} if visitor else st)(logic.status_summary(team, reps_today, leaves, today)),
         "statusForDate": logic.status_summary(team, reps_date, leaves, date) if date != today else None,
-        "reports": [] if visitor else reps_date,
+        "reports": [] if (visitor or is_hr(actor)) else reps_date,
         "blockersOpen": [b for b in blockers if b["status"] == "open"] if is_member(actor) or privileged(actor) else [],
         "blockersDone": [b for b in blockers if b["status"] == "done" and (b.get("resolvedAt") or "")[:10] >= add_days(today, -14)] if privileged(actor) or is_member(actor) else [],
         "leaves": leaves if privileged(actor) else [l for l in leaves if l["memberId"] == actor.get("id")],
-        "grid": {"days": [], "rows": []} if visitor else logic.grid7(team, reps_window, leaves, s, date, today),
-        "ranking": [] if visitor else rk, "trends": logic.trends(team, all_reps, date, 8),
+        "grid": {"days": [], "rows": []} if (visitor or is_hr(actor)) else logic.grid7(team, reps_window, leaves, s, date, today),
+        "ranking": [] if (visitor or is_hr(actor)) else rk, "trends": logic.trends(team, all_reps, date, 8),
         "quickDates": [{"date": d, "label": "Hari ini" if d == today else f"H-{i}", "sub": fmt_id(d, short=True)} for i, d in enumerate(quick)],
         "nextCode": None,
         "changelog": for_kind(actor["kind"]) if actor["kind"] != "anon" else [],
@@ -275,7 +294,7 @@ async def submit_report(p: dict, actor=Depends(actor_from)):
 
 @app.get("/api/reports")
 async def reports_for(date: str, actor=Depends(actor_from)):
-    today = today_str()
+    no_hr(actor); today = today_str()
     if date != today and not privileged(actor): raise ApiError("Hanya Leader/Manager yang bisa melihat laporan hari lain", 403)
     if not is_member(actor) and not privileged(actor): raise ApiError("Silakan masuk", 401)
     return {"date": date, "reports": await svc.reports_range(date, date)}
@@ -301,6 +320,7 @@ async def my_reports(days: int = 30, actor=Depends(actor_from)):
 
 @app.get("/api/members/{member_id}/window")
 async def member_window(member_id: str, days: int = 3, actor=Depends(actor_from)):
+    no_hr(actor)
     if not privileged(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager atau pemilik laporan", 403)
     m = await svc.member(member_id)
     if not m: raise ApiError("Anggota tidak ditemukan", 404)
@@ -320,6 +340,7 @@ async def member_window(member_id: str, days: int = 3, actor=Depends(actor_from)
 
 @app.get("/api/ranking")
 async def ranking(days: int = 30, actor=Depends(actor_from)):
+    if is_hr(actor): raise ApiError("Akses HR hanya untuk WLA", 403)
     s = await svc.settings(); today = today_str(); days = days if days in (7, 30, 90) else 30
     team = await svc.team(); leaves = await svc.db.find("leaves")
     reps = await svc.reports_range(add_days(today, -(days - 1)), today)
@@ -556,13 +577,13 @@ async def wla_save_me(p: dict, actor=Depends(actor_from)):
 
 @app.get("/api/wla/summary")
 async def wla_summary(actor=Depends(actor_from)):
-    require_priv(actor)
+    if not wla_reader(actor): raise ApiError("Hanya Leader/Manager atau HR", 403)
     return await wla.summary(await svc.team(), await svc.settings())
 
 
 @app.get("/api/wla/members/{member_id}")
 async def wla_member(member_id: str, actor=Depends(actor_from)):
-    if not privileged(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager", 403)
+    if not wla_reader(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager atau HR", 403)
     s = await svc.settings(); doc = await wla.get(member_id)
     return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s))}
 
@@ -579,9 +600,10 @@ async def wla_save_member(member_id: str, p: dict, actor=Depends(actor_from)):
 
 @app.get("/api/wla/export")
 async def wla_export(memberId: Optional[str] = None, actor=Depends(actor_from)):
-    if memberId and not privileged(actor) and actor.get("id") != memberId: raise ApiError("Hanya Leader/Manager", 403)
+    if memberId and not wla_reader(actor) and actor.get("id") != memberId: raise ApiError("Hanya Leader/Manager atau HR", 403)
     s = await svc.settings()
-    if memberId or not privileged(actor):
+    if is_hr(actor): await svc.audit(actor, "HR unduh WLA", memberId or "semua")
+    if memberId or not wla_reader(actor):
         if not memberId and not is_member(actor): raise ApiError("Silakan masuk", 401)
         name, data = await wla.export_member(memberId or actor["id"], s)
         return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{name}"'})

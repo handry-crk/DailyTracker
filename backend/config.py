@@ -52,7 +52,8 @@ DEFAULT_SETTINGS = {
     "weeklyRecapTime": "08:30",
     "workDays": [1, 2, 3, 4, 5],
     "adminEmail": "",
-    "panelPinHash": None,          # set at startup from DEFAULT_PANEL_PIN if empty
+    "panelPinHash": None,
+    "hrPinHash": None,           # PIN akses HR (hanya WLA, read-only); kosong = akses HR nonaktif          # set at startup from DEFAULT_PANEL_PIN if empty
     "editWindowDays": 3,
     "programs": [],
     "scoreStartDate": "",          # ranking/discipline ignore dates before this (Reset penilaian)

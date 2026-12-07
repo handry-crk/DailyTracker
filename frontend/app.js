@@ -51,7 +51,7 @@ async function disablePush() {
   try { if (PUSH.sub) { await api('/push/subscribe', {method:'DELETE', body:{endpoint: PUSH.sub.endpoint}}); await PUSH.sub.unsubscribe(); PUSH.sub = null; } toast('Pengingat dimatikan di perangkat ini'); renderPushCards(); load(); } catch (e) { toast(e.message, true); }
 }
 function renderPushCards() {
-  const st = S.state; if (!st) return;
+  const st = S.state; if (!st || isHr()) return;
   const ios = /iPhone|iPad/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
   const mine = (st.pushCounts || {})[A().id] || 0;
   let html = '';
@@ -143,7 +143,9 @@ function fillLogin() {
 }
 $('#tabLogin').onclick = () => { $('#tabLogin').classList.add('on'); $('#tabReg').classList.remove('on'); $('#formLogin').classList.remove('hidden'); $('#formReg').classList.add('hidden'); };
 $('#tabReg').onclick = () => { $('#tabReg').classList.add('on'); $('#tabLogin').classList.remove('on'); $('#formReg').classList.remove('hidden'); $('#formLogin').classList.add('hidden'); };
-$('#btnPanelPin').onclick = () => $('#formPanel').classList.toggle('hidden');
+$('#btnPanelPin').onclick = () => { $('#formPanel').classList.toggle('hidden'); $('#formHr').classList.add('hidden'); };
+$('#btnHrPin').onclick = () => { $('#formHr').classList.toggle('hidden'); $('#formPanel').classList.add('hidden'); };
+$('#formHr').onsubmit = async e => { e.preventDefault(); showErr($('#hrErr'), ''); try { const r = await api('/auth/hr-login', {method:'POST', body:{pin: $('#hrPin').value}}); await afterAuth(r.token); } catch (err) { showErr($('#hrErr'), err.message); } };
 
 async function afterAuth(token) { S.token = token; localStorage.setItem('dt_token', token); await load(); showApp(); connect(); window.scrollTo(0, 0); }
 $('#formLogin').onsubmit = async e => { e.preventDefault(); showErr($('#loginErr'), ''); try { const r = await api('/auth/login', {method:'POST', body:{memberId: $('#loginMember').value, pin: $('#loginPin').value}}); if (r.pinCreated) toast('PIN baru tersimpan. Selamat datang!'); await afterAuth(r.token); } catch (err) { showErr($('#loginErr'), err.message); } };
@@ -178,6 +180,8 @@ async function load() {
 const A = () => S.state.actor;
 const priv = () => ['leader','manager','panel'].includes(A().kind);
 const isMember = () => ['member','leader','manager'].includes(A().kind);
+const isHr = () => A().kind === 'hr';
+const wlaReader = () => priv() || isHr();
 const me = () => S.state.team.find(m => m.id === A().id);
 const mustReport = () => isMember() && me() && me().mustReport;
 
@@ -192,19 +196,20 @@ function render() {
   const sections = $('#sections');
   sections.className = 'sections ' + (priv() ? 'role-lead' : 'role-member');
   const show = (id, on) => $('#' + id).classList.toggle('hidden', !on);
+  if (isHr()) { ['sec-form','sec-status','sec-blockers','sec-mine','sec-team','sec-grid','sec-trends','sec-ranking','sec-workload','sec-panel','sec-welcome'].forEach(id => $('#' + id).classList.add('hidden')); $('#sec-wla').classList.remove('hidden'); $('#sec-guide').classList.remove('hidden'); $('#userRole').textContent = 'HR · hanya WLA'; }
   show('sec-form', mustReport());
   show('sec-mine', mustReport());
   show('sec-panel', priv());
   show('sec-workload', priv() || mustReport());
-  show('sec-wla', priv() || mustReport());
+  show('sec-wla', wlaReader() || mustReport());
   const mineToday = st.reports.find(r => r.memberId === a.id && r.date === st.today);
   const recent = mustReport() && !st.grid.rows.some(r => r.memberId === a.id && r.cells.includes('filled'));
   show('sec-welcome', recent && !localStorage.getItem('dt_welcome_' + a.id));
   renderNav();
   if (!S.section) S.section = (location.hash.startsWith('#sec-') ? location.hash.slice(1) : '') || localStorage.getItem('dt_section_' + (a.id || a.kind)) || '';
   if (location.hash.startsWith('#sec-')) history.replaceState(null, '', location.pathname);
-  showSection(S.section || (priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status'));
-  renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); renderRanking(); renderWorkload();
+  showSection(S.section || (isHr() ? 'sec-wla' : priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status'));
+  renderForm(); renderStatus(); renderBlockers(); renderTeam(); renderGrid(); renderTrends(); if (!isHr()) renderRanking(); renderWorkload();
   if (mustReport()) loadMine();
   if (priv()) renderPanel();
   renderWla(); renderSelfAlert(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests(); stackAll();
@@ -217,12 +222,12 @@ function renderNav() {
 }
 // one section at a time: switch only via the header nav (no scroll-spy)
 function showSection(id, scrollTop) {
-  if (!available(id)) id = (priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status');
+  if (!available(id)) id = (isHr() ? 'sec-wla' : priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status');
   S.section = id; localStorage.setItem('dt_section_' + (A().id || A().kind), id);
   $$('.sections > .sec').forEach(el => el.classList.toggle('off', el.id !== id && !(id === 'sec-form' && el.id === 'sec-welcome')));
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
   if (scrollTop) window.scrollTo({top: 0, behavior: 'smooth'});
-  if (id === 'sec-guide') { const on = $('#guideTabs button.on'); if (on && on.dataset.tab === 'mulai') animateSteps(); }
+  if (id === 'sec-guide') { if (isHr()) openGuideTab('wla'); const on = $('#guideTabs button.on'); if (on && on.dataset.tab === 'mulai') animateSteps(); }
   updateFab();
 }
 function updateFab() { const st = S.state; if (!st) return; const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today); $('#fab').classList.toggle('hidden', !(mustReport() && st.isWorkday && !filled && !S.editing && S.section !== 'sec-form' && window.innerWidth < 720)); }
@@ -452,6 +457,7 @@ function renderPanel() {
   const st = S.state, s = st.settings;
   if (!$('#formSettings').dataset.dirty) {
     $('#sDeadline').value = s.deadline; $('#sPre').value = s.preReminderTime || ''; $('#sAdmin').value = s.adminReminderTime || ''; $('#sTeam').value = s.teamReminderTime || ''; $('#sWeekDay').value = s.weeklyRecapDay; $('#sWeekTime').value = s.weeklyRecapTime || ''; $('#sAdminEmail').value = s.adminEmail || ''; $('#sPrograms').value = (s.programs || []).join('\n');
+    $('#hrHint').textContent = (s.hrEnabled ? 'Akses HR AKTIF. ' : 'Akses HR belum diatur. ') + 'HR masuk dari halaman depan → "Akses HR (WLA)": hanya melihat & mengunduh WLA. Kosongkan bila tidak diubah.';
     const al = Object.assign({lowPct: 60, missStreak: 3, inactiveDays: 5, time: '09:00'}, s.alerts || {}); $('#alTime').value = al.time || ''; $('#alLow').value = al.lowPct; $('#alStreak').value = al.missStreak; $('#alInactive').value = al.inactiveDays;
     const fr = Object.assign({k: 10, minDays: 10, recentBoost: 1.5, recentDays: 7, skipJoinDay: true, fadeDays: 30}, s.fair || {}); $('#fMinDays').value = fr.minDays; $('#fK').value = fr.k; $('#fFade').value = fr.fadeDays; $('#fBoost').value = fr.recentBoost; $('#fRecent').value = fr.recentDays; $('#fSkip').value = fr.skipJoinDay ? '1' : '0';
     $('#sWorkDays').innerHTML = DAYS.map((d, i) => `<label class="chip"><input type="checkbox" value="${i + 1}" ${(s.workDays || []).includes(i + 1) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
@@ -499,11 +505,13 @@ function openMemberDrawer(mid) {
   $('#mdPin').onclick = () => { if (confirm(`Reset PIN ${m.name}?`)) act({resetPin: true}); };
   $('#mdWindow').onclick = () => { closeDrawer(); openWindow(mid); };
 }
+$('#hrLink').onclick = async () => { const s = S.state.settings; const txt = `Halo HR, data WLA (Task Individu per Function) tim Marketing & Branding bisa dilihat dan diunduh di ${location.origin} → tombol "Akses HR (WLA)" → masukkan PIN HR (dikirim terpisah). Di sana ada rekap FTE semua anggota, form Excel per orang, dan ZIP semua + rekap.`; try { await navigator.clipboard.writeText(txt); toast(s.hrEnabled ? 'Pesan tersalin — kirim PIN HR lewat jalur terpisah' : 'Pesan tersalin — PIN HR belum diatur, isi dulu lalu Simpan', !s.hrEnabled); } catch (e) { prompt('Salin pesan ini:', txt); } };
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');
   const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value), alerts: {time: $('#alTime').value, lowPct: +$('#alLow').value, missStreak: +$('#alStreak').value, inactiveDays: +$('#alInactive').value}, fair: {minDays: +$('#fMinDays').value, k: +$('#fK').value, fadeDays: +$('#fFade').value, recentBoost: +$('#fBoost').value, recentDays: +$('#fRecent').value, skipJoinDay: $('#fSkip').value === '1'}};
   if ($('#sPanelPin').value) body.panelPin = $('#sPanelPin').value;
-  try { await api('/settings', {method:'PUT', body}); delete $('#formSettings').dataset.dirty; $('#sPanelPin').value = ''; toast('Pengaturan tersimpan'); load(); } catch (err) { showErr($('#sErr'), err.message); } };
+  if ($('#sHrPin').value) body.hrPin = $('#sHrPin').value; if ($('#sHrClear').checked) { body.hrPin = ''; body.hrPinClear = true; }
+  try { await api('/settings', {method:'PUT', body}); delete $('#formSettings').dataset.dirty; $('#sPanelPin').value = ''; $('#sHrPin').value = ''; $('#sHrClear').checked = false; toast('Pengaturan tersimpan'); load(); } catch (err) { showErr($('#sErr'), err.message); } };
 $$('[data-job]').forEach(b => b.onclick = async () => { b.disabled = true; try { const r = await api(`/jobs/${b.dataset.job}/run`, {method:'POST'}); toast(r.file ? 'Backup: ' + r.file : `Terkirim ke ${r.sent} penerima`); load(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } });
 $('#formExport').onsubmit = e => { e.preventDefault(); download(`/api/export?from=${$('#xFrom').value}&to=${$('#xTo').value}${$('#xMember').value ? '&memberId=' + $('#xMember').value : ''}`); };
 $('#formLeave').onsubmit = async e => { e.preventDefault(); try { await api('/leaves', {method:'POST', body:{memberId: $('#lMember').value, from: $('#lFrom').value, to: $('#lTo').value || $('#lFrom').value, type: $('#lType').value, note: $('#lNote').value}}); toast('Cuti ditambahkan'); $('#lNote').value = ''; load(); } catch (err) { toast(err.message, true); } };
@@ -522,7 +530,7 @@ function wlaDeadlineText() { const d = ((S.state.settings.wla || {}).deadline) |
 async function renderWla() {
   $('#wlaDeadline2').textContent = 'Deadline ' + wlaDeadlineText(); $('#wlaDeadlinePill').textContent = 'Deadline: ' + wlaDeadlineText();
   if ($('#sec-wla').classList.contains('hidden')) return;
-  if (priv()) { await renderWlaSummary(); if (!W.memberId) { $('#wlaEditor').innerHTML = '<p class="small muted">Klik nama anggota untuk melihat atau mengisi daftar tugasnya.</p>'; return; } }
+  if (wlaReader()) { await renderWlaSummary(); if (!W.memberId) { $('#wlaEditor').innerHTML = '<p class="small muted">Klik nama anggota untuk melihat atau mengisi daftar tugasnya.</p>'; return; } }
   else W.memberId = A().id;
   if (W.dirty && W.loadedFor === W.memberId) return;  // keep unsaved edits across live refreshes
   await loadWlaEditor(W.memberId);
@@ -533,22 +541,22 @@ async function renderWlaSummary() {
   const st = sm.stats, p = sm.params;
   el.innerHTML = `<div class="tiles"><div class="tile"><div class="n">${st.filled}/${st.members}</div><div class="l">Sudah mengisi</div><div class="s">${st.submitted} dikirim/direview</div></div><div class="tile"><div class="n">${st.avgFte || '–'}</div><div class="l">Rata-rata FTE</div><div class="s">dari yang mengisi</div></div><div class="tile"><div class="n" style="color:var(--bad)">${st.counts.Overload}</div><div class="l">Overload</div><div class="s">FTE &gt; ${p.thOver}</div></div><div class="tile ${st.verdicts && (st.verdicts.under + st.verdicts.over) ? 'warn' : 'ok'}"><div class="n">${st.verdicts ? st.verdicts.under + st.verdicts.over : 0}</div><div class="l">WLA ≠ realisasi</div><div class="s">${st.verdicts ? st.verdicts.under + ' kurang lengkap · ' + st.verdicts.over + ' terlalu besar' : ''}</div></div></div>
   <p class="small muted" style="margin:0 0 8px"><b>WLA vs realisasi</b>: FTE terencana dibandingkan skor Beban kerja 4 minggu terakhir dari laporan harian. ✅ sejalan · ⚠️ FTE rendah tapi minggu-minggunya Padat/Overload (daftar kurang lengkap / menit terlalu kecil) · 🔻 FTE tinggi tapi Longgar (estimasi terlalu besar).</p>
-  <div class="row" style="margin-bottom:8px"><button class="btn sm" id="wlaZip" type="button">Unduh semua form (ZIP + rekap)</button><button class="btn sm ghost" id="wlaParams" type="button">Parameter</button><span class="tiny muted">${p.daysPerYear} hari/tahun · ${p.minutesPerDay} menit/hari · allowance ${p.allowancePct}% · Normal ${p.thUnder}–${p.thOver}</span></div>
+  <div class="row" style="margin-bottom:8px"><button class="btn sm" id="wlaZip" type="button">Unduh semua form (ZIP + rekap)</button>${isHr() ? '' : '<button class="btn sm ghost" id="wlaParams" type="button">Parameter</button>'}<span class="tiny muted">${p.daysPerYear} hari/tahun · ${p.minutesPerDay} menit/hari · allowance ${p.allowancePct}% · Normal ${p.thUnder}–${p.thOver}</span></div>
   <div class="scroll"><table class="tbl"><tr><th>Nama</th><th>Proses / aktivitas</th><th>FTE (WLA)</th><th>Realisasi 4 mgg</th><th>Kesimpulan</th><th>Status</th><th></th></tr>${sm.rows.map(r => { const ic = {ok:'✅', under:'⚠️', over:'🔻', nodata:'·', belum:'·'}[r.verdict] || ''; const cls = {Longgar:'L', Seimbang:'S', Padat:'P', Overload:'O'}[r.actualLabel] || ''; return `<tr class="${r.memberId === W.memberId ? 'me' : ''}"><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.role)}</div></td><td>${r.processes} / ${r.tasks}<div class="tiny muted">${fmtN(r.annualMinutes)} mnt/th · ${r.hoursPerDay || 0} jam/hari</div></td><td>${r.tasks ? `<span class="fte ${r.label}">${r.fte} · ${r.label}</span>` : '<span class="pill g">Belum diisi</span>'}</td><td>${r.actual == null ? '<span class="tiny muted">belum ada laporan</span>' : `<span class="heat"><span class="c ${cls}" style="display:inline-block;padding:3px 8px;border-radius:6px;font-weight:800">${r.actual} · ${r.actualLabel}</span></span><div class="tiny muted">${r.weeksRated} mgg · ${r.avgLines != null ? r.avgLines + ' kegiatan/hari' : ''}</div>`}</td><td class="small" style="max-width:260px">${ic} ${esc(r.note)}</td><td class="small">${{empty:'—', draft:'Draft', submitted:'Dikirim', reviewed:'Direview'}[r.status] || r.status}<div class="tiny muted">${(r.updatedAt || '').slice(0, 10)}</div></td><td><button class="btn sm ghost" data-wla-open="${esc(r.memberId)}" type="button">Buka</button></td></tr>`; }).join('')}</table></div>`;
   $('#wlaZip').onclick = () => download('/api/wla/export');
-  $('#wlaParams').onclick = async () => { const v = prompt('Parameter WLA (hari/tahun, menit/hari, allowance %, batas underload, batas overload, deadline YYYY-MM-DD):', `${p.daysPerYear},${p.minutesPerDay},${p.allowancePct},${p.thUnder},${p.thOver},${p.deadline || '2026-12-01'}`); if (!v) return; const parts = v.split(',').map(x => x.trim()); const [d, m, a, u, o] = parts.slice(0, 5).map(x => parseFloat(x)); try { await api('/settings', {method:'PUT', body:{wla:{daysPerYear:d, minutesPerDay:m, allowancePct:a, thUnder:u, thOver:o, deadline: parts[5] || ''}}}); toast('Parameter tersimpan'); renderWla(); } catch (e) { toast(e.message, true); } };
+  if ($('#wlaParams')) $('#wlaParams').onclick = async () => { const v = prompt('Parameter WLA (hari/tahun, menit/hari, allowance %, batas underload, batas overload, deadline YYYY-MM-DD):', `${p.daysPerYear},${p.minutesPerDay},${p.allowancePct},${p.thUnder},${p.thOver},${p.deadline || '2026-12-01'}`); if (!v) return; const parts = v.split(',').map(x => x.trim()); const [d, m, a, u, o] = parts.slice(0, 5).map(x => parseFloat(x)); try { await api('/settings', {method:'PUT', body:{wla:{daysPerYear:d, minutesPerDay:m, allowancePct:a, thUnder:u, thOver:o, deadline: parts[5] || ''}}}); toast('Parameter tersimpan'); renderWla(); } catch (e) { toast(e.message, true); } };
   $$('#wlaSummary table').forEach(t => stackify(t, {full: [4]}));
   $$('[data-wla-open]').forEach(b => b.onclick = async () => { if (W.dirty && !confirm('Perubahan belum disimpan akan hilang. Lanjut?')) return; W.memberId = b.dataset.wlaOpen; W.dirty = false; await loadWlaEditor(W.memberId); $('#wlaEditor').scrollIntoView({behavior:'smooth', block:'start'}); });
 }
 async function loadWlaEditor(mid) {
-  try { W.doc = await api(priv() && mid !== A().id ? `/wla/members/${mid}` : '/wla/me'); } catch (e) { $('#wlaEditor').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  try { W.doc = await api(wlaReader() && mid !== A().id ? `/wla/members/${mid}` : '/wla/me'); } catch (e) { $('#wlaEditor').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   W.loadedFor = mid; W.dirty = false; drawWla();
 }
 function groupTasks(tasks) { const g = []; for (const t of tasks) { let x = g.find(y => y.process === t.process); if (!x) { x = {process: t.process, acts: []}; g.push(x); } x.acts.push(t); } return g; }
 function collectWla() { const tasks = []; $$('#wlaEditor .wla-proc').forEach(pr => { const process = $('.pname', pr).value.trim(); $$('.wla-act', pr).forEach(a => tasks.push({process, activity: $('[data-f=activity]', a).value, deliverable: $('[data-f=deliverable]', a).value, freq: $('[data-f=freq]', a).value, minutes: $('[data-f=minutes]', a).value, period: $('[data-f=period]', a).value, remark: ''})); }); return tasks; }
 function drawWla() {
   const d = W.doc, p = d.params, m = S.state.team.find(x => x.id === W.memberId) || me();
-  const own = W.memberId === A().id, readonly = !own && !priv();
+  const own = W.memberId === A().id, readonly = (!own && !priv()) || isHr();
   const groups = groupTasks(d.tasks); if (!groups.length) groups.push({process: '', acts: [{activity: '', deliverable: '', freq: 1, minutes: 30, period: 'Daily'}]});
   const f = fteCalc(d.tasks, p);
   const stLbl = {draft:'Draft', submitted:'Dikirim ke Leader', reviewed:'Direview Leader'}[d.status] || 'Belum diisi';
@@ -556,7 +564,7 @@ function drawWla() {
   <div class="note" style="margin:0 0 10px"><b>Cara mengisi tiap baris:</b> <b>Frek</b> = berapa kali dikerjakan dalam satu <b>Periode</b>; <b>Time</b> = menit untuk <u>satu kali</u> pengerjaan. Contoh: "Report event bulanan" dibuat <b>1×</b> per <b>Monthly</b>, tiap kali <b>90 menit</b> → Frek 1 · Time 90 · Monthly. "Balas DM" <b>5×</b> sehari @ <b>10 menit</b> → Frek 5 · Time 10 · Daily. Angka "≈ jam/th" di ujung baris membantu cek: kalau terlihat mustahil, biasanya Time terisi total, bukan per sekali. FTE = total menit setahun ÷ ${fmtN(f.avail)} menit tersedia. <a href="#sec-guide" id="wlaHelp2">Panduan lengkap →</a></div>
   ${own ? `<details style="margin-bottom:10px"><summary>Saran dari laporan harian 30 hari</summary><div id="wlaSugg" class="sugg" style="margin-top:8px"><span class="tiny muted">memuat…</span></div></details>` : ''}
   <div id="wlaProcs">${groups.map((g, gi) => procHtml(g, gi, readonly)).join('')}</div>
-  ${readonly ? '' : `<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="wlaAddProc" type="button">+ Process</button></div>
+  ${readonly ? `<div class="row" style="margin-top:12px"><button class="btn ghost" id="wlaXlsxRo" type="button">Unduh form Excel (HR)</button></div>` : `<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="wlaAddProc" type="button">+ Process</button></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="wlaSave" type="button">Simpan draft</button>${own ? '<button class="btn sec" id="wlaSubmit" type="button">Kirim ke Leader</button>' : '<button class="btn sec" id="wlaReview" type="button">Tandai direview</button>'}<button class="btn ghost" id="wlaXlsx" type="button">Unduh form Excel (HR)</button></div>`}`;
   const ed = $('#wlaEditor');
   ed.oninput = e => { W.dirty = true; const row = e.target && e.target.closest && e.target.closest('.wla-act'); if (row) { const P = {Daily:1, Weekly:5, Monthly:22, Quarterly:52, Semesterly:132, Yearly:264}; const g = f => $('[data-f=' + f + ']', row).value; const yr = Math.round((+g('freq') || 0) * (+g('minutes') || 0) * (264 / (P[g('period')] || 1)) / 60); $('.wl-yr', row).textContent = '≈ ' + fmtN(yr) + ' jam/th'; } const f2 = fteCalc(collectWla().filter(t => t.activity), p); $('#wlaFte').innerHTML = `<span class="fte ${f2.label}">FTE ${f2.fte} · ${f2.label}</span> <span class="tiny muted">${fmtN(f2.annual)} menit/tahun ≈ ${f2.hours} jam/hari</span>`; };
@@ -566,6 +574,7 @@ function drawWla() {
     if (b.dataset.delact !== undefined) { b.closest('.wla-act').remove(); W.dirty = true; ed.oninput(); }
     if (b.dataset.delproc !== undefined) { if (confirm('Hapus process beserta aktivitasnya?')) { b.closest('.wla-proc').remove(); W.dirty = true; ed.oninput(); } }
   };
+  if ($('#wlaXlsxRo')) $('#wlaXlsxRo').onclick = () => download(`/api/wla/export?memberId=${W.memberId}`);
   if (!readonly) {
     $('#wlaAddProc').onclick = () => { $('#wlaProcs').insertAdjacentHTML('beforeend', procHtml({process:'', acts:[{activity:'', deliverable:'', freq:1, minutes:30, period:'Daily'}]}, 99, false)); W.dirty = true; };
     const save = async status => { const tasks = collectWla().filter(t => t.activity.trim() || t.process.trim()); try { const url = own ? '/wla/me' : `/wla/members/${W.memberId}`; W.doc = await api(url, {method:'PUT', body:{tasks, status}}); W.dirty = false; toast(status === 'submitted' ? 'Terkirim ke Leader' : status === 'reviewed' ? 'Ditandai direview' : 'Draft tersimpan'); if (!W.doc.params) W.doc.params = p; drawWla(); if (priv()) renderWlaSummary(); } catch (e) { toast(e.message, true); } };
@@ -600,7 +609,7 @@ setInterval(() => { const li = $$('.steps-anim li'); if (!li.length || $('#sec-g
 // ----- personal reminder on login: low fill rate / WLA not submitted (once per day)
 let selfAlertShown = false;
 function renderSelfAlert() {
-  const st = S.state, sa = st.selfAlert; if (!sa || !mustReport()) return;
+  const st = S.state, sa = st.selfAlert; if (!sa || !mustReport() || isHr()) return;
   const low = sa.lowFill, wlaMissing = sa.wla && sa.wla.status !== 'submitted' && sa.wla.status !== 'reviewed';
   // slim banner on the form, always while the condition holds
   const bar = $('#selfBanner');

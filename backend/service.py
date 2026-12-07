@@ -46,6 +46,12 @@ class Service:
         if "editWindowDays" in patch: s["editWindowDays"] = max(0, min(30, int(patch["editWindowDays"])))
         if "workload" in patch and isinstance(patch["workload"], dict):
             w = dict(s.get("workload") or {}); w.update({k: int(v) for k, v in patch["workload"].items()}); s["workload"] = w
+        if "hrPin" in patch:
+            hp = str(patch.get("hrPin") or "").strip()
+            if hp:
+                if not re.fullmatch(r"\d{4,8}", hp): raise ApiError("PIN HR harus 4–8 digit angka")
+                s["hrPinHash"] = pin_hash(hp)
+            elif patch.get("hrPinClear"): s["hrPinHash"] = None
         if patch.get("panelPin"):
             p = str(patch["panelPin"]).strip()
             if not re.fullmatch(r"\d{4,6}", p): raise ApiError("PIN panel harus 4–6 digit angka")
@@ -86,7 +92,7 @@ class Service:
 
     @staticmethod
     def public_settings(s):
-        return {k: v for k, v in s.items() if k not in ("panelPinHash", "legacySalt", "vapid")}
+        return {k: v for k, v in s.items() if k not in ("panelPinHash", "hrPinHash", "legacySalt", "vapid")} | {"hrEnabled": bool(s.get("hrPinHash"))}
 
     # ------------------------------------------------------------ members
     async def team(self, include_inactive=True):

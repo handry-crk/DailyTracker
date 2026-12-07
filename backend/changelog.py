@@ -70,6 +70,9 @@ CHANGELOG = [
      "items": ["Warna mengikuti pedoman CRK (cream + merah bata), header HP lebih ringkas, baris menu diberi tanda bisa digeser.",
                "Hari ini: pada hari libur tampil 'Bukan hari kerja' tanpa daftar yang ditagih; nama yang belum mengisi baru berwarna merah setelah jam pengingat 20.00.",
                "Mode 'Lihat dashboard saja' kini hanya menampilkan angka tim, tanpa nama anggota. Tren: minggu sebelum fungsi mulai memakai tracker ditandai '–', minggu ini diberi bingkai."]},
+    {"id": 20, "date": "2026-12-07", "title": "Akses khusus HR untuk WLA", "kinds": ["leader", "manager"],
+     "items": ["Panel → Jadwal & pengingat → Lainnya: atur PIN akses HR. HR masuk dari halaman depan lewat 'Akses HR (WLA)' dan hanya melihat rekap WLA, membuka daftar tugas per orang (baca saja), dan mengunduh Excel/ZIP — tanpa laporan harian, peringkat, atau Panel.",
+               "Tombol 'Salin pesan untuk HR' menyiapkan teks undangan; kirim PIN-nya lewat jalur terpisah. Setiap HR masuk dan mengunduh tercatat di riwayat."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)
