@@ -481,6 +481,7 @@ function renderMemberTable() {
   $('#memberTable').innerHTML = `<tr><th>Nama</th><th>Fungsi</th><th>Peran</th><th>Lapor</th><th>PIN</th><th>Pengingat HP</th><th>Terakhir aktif</th></tr>` + team.map(m => `<tr class="mrow ${m.active ? '' : 'inactive'}" data-mid="${esc(m.id)}"><td><b>${esc(m.name)}</b>${m.active ? '' : ' <span class="pill blocked">Nonaktif</span>'}<div class="tiny muted">${esc(m.email || '')}</div></td><td class="small">${esc(m.role)}</td><td>${kindPill(m)}</td><td class="small">${m.mustReport ? 'Wajib' : 'Pantau'}</td><td class="small">${m.needsPin ? '<span class="pill delay">belum dibuat</span>' : 'ok'}</td><td>${(st.pushCounts || {})[m.id] ? '🔔 aktif' : '<span class="muted">🔕 belum</span>'}</td><td class="small">${ago(m.lastSeenAt || m.lastLoginAt)}</td></tr>`).join('');
   $$('#memberTable tr.mrow').forEach(tr => tr.onclick = () => openMemberDrawer(tr.dataset.mid)); stackify($('#memberTable'));
 }
+$('#formDomain').onsubmit = async e => { e.preventDefault(); const a = $('#domFrom').value.trim(), b = $('#domTo').value.trim(); if (!confirm(`Ganti semua email @${a} menjadi @${b}?`)) return; try { const r = await api('/members/replace-email-domain', {method:'POST', body:{from: a, to: b}}); toast(`${r.changed} email diganti`); load(); } catch (err) { toast(err.message, true); } };
 $('#memberSearch').oninput = renderMemberTable; $('#memberInactive').onchange = renderMemberTable;
 function openMemberDrawer(mid) {
   const st = S.state, m = st.team.find(x => x.id === mid); if (!m) return;

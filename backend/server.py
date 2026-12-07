@@ -424,6 +424,24 @@ async def put_member(member_id: str, p: dict, actor=Depends(actor_from)):
     m = await svc.update_member(member_id, p, actor); svc.notify(); return svc.public_member(m)
 
 
+@app.post("/api/members/replace-email-domain")
+async def replace_email_domain(p: dict, actor=Depends(actor_from)):
+    """Bulk: every member email ending with @{from} becomes @{to} (e.g. after a company domain change)."""
+    require_priv(actor)
+    old = str(p.get("from") or "").strip().lower().lstrip("@"); new = str(p.get("to") or "").strip().lower().lstrip("@")
+    import re as _re
+    if not _re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", old) or not _re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", new): raise ApiError("Domain tidak valid")
+    if old == new: raise ApiError("Domain lama dan baru sama")
+    changed = []
+    for m in await svc.team():
+        em = (m.get("email") or "").lower()
+        if em.endswith("@" + old):
+            await svc.db.update("members", {"id": m["id"]}, {"email": em[: -len(old)] + new})
+            changed.append(m["name"])
+    await svc.audit(actor, "Ganti domain email", f"@{old} → @{new}: {len(changed)} anggota" + (f" ({', '.join(changed[:8])}{'…' if len(changed) > 8 else ''})" if changed else ""))
+    svc.notify(); return {"changed": len(changed), "names": changed}
+
+
 @app.post("/api/jobs/{slot}/run")
 async def run_job(slot: str, actor=Depends(actor_from)):
     require_priv(actor)

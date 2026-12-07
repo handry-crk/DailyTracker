@@ -286,6 +286,10 @@
           <div class="row spread" style="margin-bottom:8px"><div class="small muted" id="memberCount"></div><div class="row"><input id="memberSearch" type="text" placeholder="Cari nama / fungsi…" style="margin:0;width:220px;min-height:38px;padding:6px 10px;font-size:.9rem"><label class="small"><input id="memberInactive" type="checkbox"> tampilkan nonaktif</label></div></div>
           <div class="scroll"><table class="tbl" id="memberTable"></table></div>
           <p class="tiny muted" style="margin-top:8px">Klik baris untuk mengubah nama, fungsi, email, wajib lapor, aktif/nonaktif, atau mereset PIN.</p>
+          <details style="margin-top:10px"><summary class="small">Ganti domain email massal</summary>
+            <form id="formDomain" class="row" style="margin-top:8px"><span class="small">@</span><input id="domFrom" type="text" placeholder="domain lama, mis. techdata.citarasakuliner.com" style="width:auto;margin:0;min-width:240px"><span class="small">→ @</span><input id="domTo" type="text" placeholder="domain baru" style="width:auto;margin:0;min-width:200px"><button class="btn sm" type="submit">Ganti</button></form>
+            <p class="tiny muted" style="margin:6px 0 0">Semua email anggota yang berakhiran domain lama diganti ke domain baru; nama di depan @ tetap. Tercatat di riwayat.</p>
+          </details>
         </div>
 
         <!-- JADWAL -->

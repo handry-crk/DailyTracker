@@ -232,3 +232,13 @@ def test_self_alert(c):
     c.put("/api/wla/me", json={"tasks": [{"process": "P", "activity": "x", "freq": 1, "minutes": 30, "period": "Daily"}], "status": "submitted"}, headers=H(a["token"]))
     assert c.get("/api/state", headers=H(a["token"])).json()["selfAlert"]["wla"]["status"] == "submitted"
     assert "selfAlert" not in c.get("/api/state", headers=H(m["token"])).json()
+
+
+def test_replace_email_domain(c):
+    at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead", email="agoy@techdata.citarasakuliner.com"); r = reg(c, "Rani", "KOL Officer", email="rani@techdata.citarasakuliner.com"); x = reg(c, "Bima", "Socmed", email="bima@gmail.com")
+    assert c.post("/api/members/replace-email-domain", json={"from": "techdata.citarasakuliner.com", "to": "citarasakuliner.com"}, headers=H(r["token"])).status_code == 403
+    assert c.post("/api/members/replace-email-domain", json={"from": "x", "to": "citarasakuliner.com"}, headers=H(a["token"])).status_code == 400
+    res = c.post("/api/members/replace-email-domain", json={"from": "@techdata.citarasakuliner.com", "to": "citarasakuliner.com"}, headers=H(a["token"])).json()
+    assert res["changed"] == 2
+    team = {m["id"]: m for m in c.get("/api/state", headers=H(a["token"])).json()["team"]}
+    assert team["rani"]["email"] == "rani@citarasakuliner.com" and team["bima"]["email"] == "bima@gmail.com"
