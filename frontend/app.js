@@ -574,7 +574,19 @@ function drawWla() {
   const f = fteCalc(d.tasks, p);
   const stLbl = {draft:'Draft', submitted:'Dikirim ke Leader', reviewed:'Direview Leader'}[d.status] || 'Belum diisi';
   $('#wlaEditor').innerHTML = `<div class="row spread" style="margin:6px 0 8px"><div><b>${esc(m ? m.name : '')}</b> <span class="muted small">${esc(m ? m.role : '')}</span> · <span class="pill g">${stLbl}</span>${d.updatedAt ? `<span class="tiny muted"> · ${(d.updatedAt || '').slice(0, 10)} oleh ${esc(d.updatedBy || '')}</span>` : ''}</div><div id="wlaFte"><span class="fte ${f.label}">FTE ${f.fte} · ${f.label}</span> <span class="tiny muted">${fmtN(f.annual)} menit/tahun ≈ ${f.hours} jam/hari</span></div></div>
-  <div class="note" style="margin:0 0 10px"><b>Cara mengisi tiap baris:</b> <b>Frek</b> = berapa kali dikerjakan dalam satu <b>Periode</b>; <b>Time</b> = menit untuk <u>satu kali</u> pengerjaan. Contoh: "Report event bulanan" dibuat <b>1×</b> per <b>Monthly</b>, tiap kali <b>90 menit</b> → Frek 1 · Time 90 · Monthly. "Balas DM" <b>5×</b> sehari @ <b>10 menit</b> → Frek 5 · Time 10 · Daily. Angka "≈ jam/th" di ujung baris membantu cek: kalau terlihat mustahil, biasanya Time terisi total, bukan per sekali. FTE = total menit setahun ÷ ${fmtN(f.avail)} menit tersedia. <a href="#sec-guide" id="wlaHelp2">Panduan lengkap →</a></div>
+  <div class="howto">
+    <div class="howto-head"><b>Cara mengisi tiap baris</b><a href="#sec-guide" id="wlaHelp2">Panduan lengkap →</a></div>
+    <div class="howto-grid">
+      <div class="howto-def"><span class="k">Frek</span><span>berapa kali dikerjakan dalam satu periode</span></div>
+      <div class="howto-def"><span class="k">Time</span><span>menit untuk <u>satu kali</u> pengerjaan</span></div>
+      <div class="howto-def"><span class="k">Periode</span><span>satuan Frek: Daily · Weekly · Monthly …</span></div>
+    </div>
+    <div class="howto-ex">
+      <div><span class="muted">Report event bulanan, 1× sebulan, 90 menit</span><b>Frek 1 · Time 90 · Monthly</b></div>
+      <div><span class="muted">Balas DM, 5× sehari, 10 menit tiap kali</span><b>Frek 5 · Time 10 · Daily</b></div>
+    </div>
+    <div class="howto-tip">Cek angka <b>≈ jam/th</b> di ujung baris — kalau mustahil, biasanya Time terisi total, bukan per sekali. FTE = total menit setahun ÷ ${fmtN(f.avail)} menit tersedia.</div>
+  </div>
   ${own ? `<details style="margin-bottom:10px"><summary>Saran dari laporan harian 30 hari</summary><div id="wlaSugg" class="sugg" style="margin-top:8px"><span class="tiny muted">memuat…</span></div></details>` : ''}
   <div id="wlaProcs">${groups.map((g, gi) => procHtml(g, gi, readonly)).join('')}</div>
   ${readonly ? `<div class="row" style="margin-top:12px"><button class="btn ghost" id="wlaXlsxRo" type="button">Unduh form Excel (HR)</button></div>` : `<div class="row" style="margin-top:8px"><button class="btn sm ghost" id="wlaAddProc" type="button">+ Process</button></div>
