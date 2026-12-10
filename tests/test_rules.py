@@ -315,3 +315,30 @@ def test_fair_ranking(c):
     c.put("/api/settings", json={"fair": {"minDays": 2}}, headers=H(a["token"]))
     by = {r["memberId"]: r for r in c.get("/api/ranking?days=90", headers=H(a["token"])).json()["ranking"]}
     assert by["nia"]["rank"] is not None and by["nia"]["rank"] > by["zaki"]["rank"]
+
+
+def test_public_direksi_standar(c, monkeypatch):
+    """Endpoint bentuk standar untuk report.crkgroup.app: tertutup tanpa env kunci; kepatuhan = jumlah baris Ranking."""
+    assert c.get("/api/public-metrics/direksi", headers={"X-API-Key": "apa-saja"}).status_code == 401      # env belum diisi
+    monkeypatch.setenv("REPORT_HUB_API_KEY", "hubkey")
+    K = {"X-API-Key": "hubkey"}
+    assert c.get("/api/public-metrics/direksi").status_code == 401
+    assert c.get("/api/public-metrics/direksi", headers={"X-API-Key": "salah"}).status_code == 401
+    assert c.get("/api/public-metrics/direksi?month=2026-13", headers=K).status_code == 422
+    a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Rani", "KOL Officer")
+    legacy(c, a["token"])
+    assert submit(c, r["token"]).status_code == 200
+    res = c.get("/api/public-metrics/direksi", headers=K)
+    assert res.status_code == 200, res.text
+    j = res.json()
+    m = {x["key"]: x for x in j["metrics"]}
+    assert j["app"] == "dailytracker" and j["granularity"] == "month" and j["period"]["running"] is True
+    assert set(j) == {"app", "granularity", "period", "prev", "metrics", "attention", "notes", "asOf"}
+    assert {"key", "label", "unit", "agg", "better", "value", "prev", "target", "partial", "note"} <= set(j["metrics"][0])
+    assert m["reportsFilled"]["value"] == 1 and m["reportsFilled"]["partial"] is True and m["reportPct"]["partial"] is False
+    assert m["reportsFilled"]["value"] + m["reportsMissed"]["value"] >= 1 and m["needAttention"]["value"] is not None and m["openBlockers"]["value"] == 0
+    assert all(x["level"] in ("bad", "warn") and x["title"] and x["detail"] for x in j["attention"])
+    assert "Follow up KOL" not in res.text and "example.com" not in res.text             # tanpa isi laporan dan email anggota
+    old = c.get("/api/public-metrics/direksi?month=2025-01", headers=K).json()
+    mo = {x["key"]: x for x in old["metrics"]}
+    assert old["period"] == {"from": "2025-01-01", "to": "2025-01-31", "running": False} and mo["needAttention"]["value"] is None and old["attention"] == []

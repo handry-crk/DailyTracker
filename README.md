@@ -51,3 +51,7 @@ tests/     test_rules.py (15 acceptance test)   scripts/  import_backup.py · br
 
 ## Skor beban kerja
 Dasar = kapasitas yang diisi anggota (Longgar 15 · Pas 40 · Padat 65 · Overload 90; 40 bila tidak diisi → ditandai *est.*), ditambah: jam kerja > 8 (maks 15), Delay/Blocked (10), kirim setelah 20.00 (8), volume activity di atas median fungsi (10), rencana besok yang tidak muncul di laporan berikutnya (5), +10 per blocker terbuka > 3 hari (maks 20). Label: < 40 Longgar · 40–60 Seimbang · 61–80 Padat · > 80 Overload. Bobot & ambang bisa diubah lewat `PUT /api/settings {"workload": {...}}`.
+
+## Endpoint standar Report Direksi (report.crkgroup.app)
+
+`GET /api/public-metrics/direksi?month=YYYY-MM` dengan header `X-API-Key` = env `REPORT_HUB_API_KEY` (tanpa env ini endpoint tertutup) mengembalikan kepatuhan lapor harian tim dalam bentuk standar semua app crkgroup.app (`metrics`, `attention`, `notes`). Kepatuhan dihitung dari baris `logic.ranking()`, daftar perlu perhatian dari `logic.attention()`; tidak ada rumus baru dan tidak memuat isi laporan atau email anggota.

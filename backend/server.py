@@ -631,6 +631,67 @@ async def wla_export(memberId: Optional[str] = None, actor=Depends(actor_from)):
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+# ------------------------------------------------------------------ endpoint standar untuk report.crkgroup.app
+# Bentuk yang sama di semua app crkgroup.app. Tidak ada rumus baru: kepatuhan lapor dari logic.ranking() (dipakai menu Ranking),
+# daftar perlu perhatian dari logic.attention() (dipakai panel Leader). Kunci: env REPORT_HUB_API_KEY; tanpa env ini endpoint tertutup.
+@app.get("/api/public-metrics/direksi")
+async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header("")):
+    import calendar, hmac
+    key = os.getenv("REPORT_HUB_API_KEY", "")
+    if not key or not x_api_key or not hmac.compare_digest(x_api_key, key):
+        raise ApiError("API key tidak valid", 401)
+    today = today_str()
+    m = month or to[:7] or today[:7]
+    if not (len(m) == 7 and m[4] == "-" and m[:4].isdigit() and m[5:].isdigit() and 2020 <= int(m[:4]) <= 2100 and 1 <= int(m[5:]) <= 12):
+        raise ApiError("Format bulan harus YYYY-MM", 422)
+    y, mo = int(m[:4]), int(m[5:])
+    first, last = f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
+    is_current = m == today[:7]
+    end = min(last, today) if is_current else last
+    plast = add_days(first, -1); pfirst = plast[:8] + "01"
+    s = await svc.settings(); team = await svc.team(); leaves = await svc.db.find("leaves")
+
+    async def agg(a, b):
+        if a > today:
+            return None
+        reps = await svc.reports_range(a, b)
+        rows = logic.ranking(team, reps, leaves, s, b, int(b[8:]) - int(a[8:]) + 1, today, hhmm_now())
+        due, filled = sum(r["due"] for r in rows), sum(r["filled"] for r in rows)
+        ot = [r["onTimePct"] for r in rows if r["due"]]
+        return {"due": due, "filled": filled, "pct": round(100 * filled / due, 1) if due else None, "missed": due - filled,
+                "onTime": round(sum(ot) / len(ot), 1) if ot else None, "members": sum(1 for r in rows if r["due"]),
+                "delayBlocked": sum(r["delayBlocked"] for r in rows)}
+
+    cur, prev = await agg(first, end), await agg(pfirst, plast)
+    cur = cur or {}; prev = prev or {}
+
+    def M(k, label, unit, better, value, prv=None, agg_="avg", partial=False, note=None):
+        return {"key": k, "label": label, "unit": unit, "agg": agg_, "better": better, "value": value, "prev": prv, "target": None,
+                "partial": bool(partial and is_current), "note": note}
+
+    att, need, open_blockers = [], None, None
+    if is_current:
+        reps30 = await svc.reports_range(add_days(today, -29), today)
+        rows = logic.attention(team, reps30, leaves, s, today, hhmm_now())["rows"]
+        need = len(rows)
+        for r in rows[:12]:
+            att.append({"level": "bad" if r["missStreak"] >= 5 else "warn", "title": f"{r['name']} ({r['role']})", "detail": "; ".join(r["reasons"]) + "."})
+        open_blockers = sum(1 for b in await svc.db.find("blockers") if b.get("status") == "open")
+    metrics = [
+        M("reportPct", "Kepatuhan lapor harian", "%", "up", cur.get("pct"), prev.get("pct"), note="Laporan terisi dibanding hari wajib lapor seluruh tim"),
+        M("onTimePct", "Lapor tepat waktu", "%", "up", cur.get("onTime"), prev.get("onTime"), note="Rata-rata per anggota"),
+        M("reportsFilled", "Laporan harian terisi", "laporan", "up", cur.get("filled"), prev.get("filled"), "sum", True),
+        M("reportsMissed", "Hari tidak lapor", "hari", "down", cur.get("missed"), prev.get("missed"), "sum", True),
+        M("delayBlocked", "Laporan berstatus delay / blocked", "laporan", "down", cur.get("delayBlocked"), prev.get("delayBlocked"), "sum", True),
+        M("members", "Anggota wajib lapor", "orang", "none", cur.get("members"), prev.get("members"), "last"),
+        M("needAttention", "Anggota perlu perhatian", "orang", "down", need, None, "last"),
+        M("openBlockers", "Blocker terbuka", "blocker", "down", open_blockers, None, "last"),
+    ]
+    return {"app": "dailytracker", "granularity": "month", "period": {"from": first, "to": end, "running": is_current},
+            "prev": {"from": pfirst, "to": plast}, "metrics": metrics, "attention": att,
+            "notes": {"highlights": "", "issues": "", "decisions": "", "updatedAt": None, "updatedBy": None}, "asOf": now_iso()}
+
+
 # ------------------------------------------------------------------ realtime (SSE)
 @app.get("/api/events")
 async def events(request: Request):
