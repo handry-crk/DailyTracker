@@ -200,6 +200,7 @@ function render() {
   show('sec-form', mustReport());
   show('sec-mine', mustReport());
   show('sec-panel', priv());
+  show('sec-direksi', dkCan());
   show('sec-workload', priv() || mustReport());
   show('sec-wla', wlaReader() || mustReport());
   const mineToday = st.reports.find(r => r.memberId === a.id && r.date === st.today);
@@ -214,7 +215,77 @@ function render() {
   if (priv()) renderPanel();
   renderWla(); renderSelfAlert(); renderNews(); if (priv()) renderAnn(); renderPushCards(); renderLeaveRequests(); stackAll();
 }
-const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
+// ----- Report Direksi (menu standar crkgroup.app): dimuat saat dibuka, tidak ikut refresh otomatis supaya catatan yang sedang diketik tidak hilang
+const DK = { month: null, idx: 0, all: false, d: null };
+const dkCan = () => ['manager','panel'].includes(A().kind);
+const dkShift = (m, n) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const dkLabel = m => MON[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
+const dkNum = (v, d = 1) => Number(v).toLocaleString('id-ID', {maximumFractionDigits: d});
+const dkVal = (m, x) => { const v = x === undefined ? m.value : x; return v == null ? '–' : m.unit === '%' ? dkNum(v) + '%' : dkNum(v, 0); };
+function dkSub(m, prevLabel) {
+  if (m.value == null) return `<span class="tiny muted">${m.agg === 'last' && !DK.d.isCurrent ? 'Hanya untuk bulan berjalan' : 'Belum ada data'}</span>`;
+  if (m.agg === 'last' && m.prev == null) return `<span class="tiny muted">Posisi saat ini</span>`;
+  if (m.prev == null) return `<span class="tiny muted">${prevLabel}: belum ada data</span>`;
+  if (m.partial || m.unit !== '%') return `<span class="tiny muted">${prevLabel}: ${dkVal(m, m.prev)}${m.partial ? ' (sebulan penuh)' : ''}</span>`;
+  const diff = m.value - m.prev;
+  if (Math.abs(diff) < 0.05) return `<span class="tiny muted">Sama dengan ${prevLabel}</span>`;
+  return `<span class="tiny b" style="color:var(--${diff > 0 ? 'ok' : 'brand'})">${diff > 0 ? '▲ Naik' : '▼ Turun'} ${dkNum(Math.abs(diff))} poin <span class="muted" style="font-weight:500">vs ${prevLabel} (${dkVal(m, m.prev)})</span></span>`;
+}
+const dkSlide = (n, kicker, ttl, body) => `<div class="dk-slide${DK.all || DK.idx === n - 1 ? ' on' : ''}" data-slide="${n}"><div class="dk-head"><div><div class="dk-kick">${kicker}</div><h3>${ttl}</h3></div><span class="tiny muted">${n} / 6</span></div>${body}</div>`;
+async function dkLoad() {
+  if (!DK.month) DK.month = S.state.today.slice(0, 7);
+  let d; try { d = DK.d = await api('/direksi/report?month=' + DK.month); } catch (e) { $('#dkRoot').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const M = Object.fromEntries(d.metrics.map(m => [m.key, m])), prevLabel = dkLabel(d.prevMonth);
+  const big = k => { const m = M[k]; return `<div class="dk-big"><div class="k">${esc(m.label)}</div><div class="v${m.better === 'down' && m.value > 0 && m.agg === 'last' ? ' bad' : ''}">${dkVal(m)}</div>${dkSub(m, prevLabel)}</div>`; };
+  const maxD = Math.max(1, ...d.days.map(x => x.reports));
+  const trend = d.days.length ? `<div class="dk-bars" role="img" aria-label="Laporan terisi per hari">${d.days.map(x => `<div title="${fmtID(x.date, true)}: ${x.reports} laporan"><i style="height:${x.reports ? Math.max(3, Math.round(x.reports / maxD * 100)) : 0}%"></i></div>`).join('')}</div>
+    <div class="dk-axis"><span>${fmtID(d.days[0].date, true)}</span><span>${fmtID(d.days[d.days.length - 1].date, true)}</span></div>
+    <p class="small muted" style="margin:10px 0 0">Jumlah laporan harian yang terisi per tanggal. Hari tanpa batang: tidak ada laporan (akhir pekan, libur, atau tidak ada yang mengisi). Tertinggi ${maxD} laporan dalam sehari dari ${dkVal(M.members)} anggota wajib lapor.</p>` : `<p class="muted small">Belum ada hari yang dinilai di bulan ini.</p>`;
+  const pcell = v => `<td class="r${v < 60 ? ' bad' : ''}">${dkNum(v)}%</td>`;
+  const members = d.members.length ? `<div class="scroll"><table class="tbl dk-tbl"><tr><th>Nama</th><th class="dk-sm">Job function</th><th class="r">Terisi</th><th class="r">Kepatuhan</th><th class="r dk-sm">Tepat waktu</th><th class="r">Terlewat</th></tr>${d.members.map(r => `<tr><td><b>${esc(r.name)}</b><div class="tiny muted dk-mo">${esc(r.role)}</div></td><td class="dk-sm">${esc(r.role)}</td><td class="r">${r.filled} / ${r.due}</td>${pcell(r.pct)}<td class="r dk-sm">${dkNum(r.onTimePct)}%</td><td class="r">${r.missed}</td></tr>`).join('')}</table></div><p class="tiny muted" style="margin:8px 0 0">Diurutkan dari kepatuhan terendah. Merah: di bawah 60%. Hari cuti dan hari sebelum bergabung tidak dihitung.</p>` : `<p class="muted small">Belum ada anggota dengan hari wajib lapor di bulan ini.</p>`;
+  const roles = d.roles.length ? d.roles.map(g => `<div class="dk-row"><span><b>${esc(g.role)}</b> <span class="muted tiny">${g.members} orang · ${g.filled} / ${g.due}</span></span><div class="dk-track"><i style="width:${g.pct}%;background:var(--${g.pct < 60 ? 'brand' : 'ok'})"></i></div><b class="${g.pct < 60 ? 'bad' : ''}">${dkNum(g.pct)}%</b></div>`).join('') : `<p class="muted small">Belum ada data.</p>`;
+  const att = d.attention.length ? `<ul class="dk-att">${d.attention.map(a => `<li class="${a.level}"><div><b>${esc(a.title)}</b><span class="tiny muted">${a.level === 'bad' ? 'Perlu tindakan' : 'Perlu dicek'}</span></div>${esc(a.detail)}</li>`).join('')}</ul>${d.needCount > d.attention.length ? `<p class="tiny muted" style="margin:8px 0 0">Ditampilkan ${d.attention.length} dari ${d.needCount} anggota; daftar lengkap ada di menu Hari ini.</p>` : ''}` : `<p class="small">${d.isCurrent ? 'Tidak ada anggota yang perlu perhatian saat ini.' : 'Daftar ini hanya tersedia untuk bulan berjalan.'}</p>`;
+  const note = (k, label, hint) => `<label class="f">${label}<textarea id="note-${k}" class="dk-noprint" maxlength="4000" rows="6" placeholder="${hint}">${esc(d.notes[k] || '')}</textarea><div class="dk-print">${esc(d.notes[k] || '–')}</div></label>`;
+  $('#dkBar').innerHTML = `<span class="dk-pill"><button type="button" data-dk="month" data-n="-1" aria-label="Bulan sebelumnya">‹</button><b>${dkLabel(d.month)}</b><button type="button" data-dk="month" data-n="1" aria-label="Bulan berikutnya">›</button></span>
+    <span class="dk-pill"><button type="button" data-dk="go" data-n="-1" aria-label="Slide sebelumnya">‹</button><span class="tiny" id="dkPos"></span><button type="button" data-dk="go" data-n="1" aria-label="Slide berikutnya">›</button></span>
+    <button type="button" class="btn sec" data-dk="all">${DK.all ? 'Mode slide' : 'Lihat semua'}</button><button type="button" class="btn sec dk-wide" data-dk="full">Layar penuh</button><button type="button" class="btn" data-dk="print">Cetak / PDF</button>`;
+  $('#dkRoot').innerHTML =
+    dkSlide(1, 'CRK Group · Daily Tracker', 'Ringkasan Periode', `<p class="dk-tags"><span>Periode: ${dkLabel(d.month)}</span><span>Pembanding: ${prevLabel}</span><span>Data per ${d.today.split('-').reverse().join('/')}</span>${d.isCurrent ? '<span>Bulan berjalan</span>' : ''}</p>
+      <div class="dk-tiles" id="direksi-tiles">${['reportPct', 'onTimePct', 'reportsFilled', 'reportsMissed', 'needAttention', 'openBlockers'].map(big).join('')}</div>
+      <p class="small muted" style="margin:12px 0 0">Kepatuhan = laporan terisi dibanding hari wajib lapor seluruh tim (${dkVal(M.members)} anggota). Laporan berstatus delay atau blocked: <b style="color:var(--ink)">${dkVal(M.delayBlocked)}</b>.</p>`) +
+    dkSlide(2, 'Tren', 'Laporan Terisi per Hari', trend) +
+    dkSlide(3, 'Rincian', 'Kepatuhan per Anggota', members) +
+    dkSlide(4, 'Rincian', 'Kepatuhan per Job Function', roles) +
+    dkSlide(5, 'Tindak lanjut', 'Perlu Perhatian', att) +
+    dkSlide(6, 'Penutup', 'Catatan & Keputusan Meeting', `<div class="dk-notes">${note('highlights', 'Sorotan', 'Hal utama yang disampaikan ke direksi')}${note('issues', 'Kendala', 'Hambatan dan support yang dibutuhkan')}${note('decisions', 'Keputusan', 'Keputusan direksi, pemilik, dan tenggat')}</div>
+      <div class="dk-foot"><span class="tiny muted">${d.notes.updatedAt ? 'Terakhir disimpan ' + new Date(d.notes.updatedAt).toLocaleString('id-ID', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + ' oleh ' + esc(d.notes.updatedBy) + '.' : 'Belum ada catatan untuk bulan ini.'}</span><button type="button" class="btn dk-noprint" data-dk="save">Simpan catatan</button></div>`);
+  $('#dkDots').innerHTML = [0, 1, 2, 3, 4, 5].map(i => `<button type="button" data-dk="dot" data-i="${i}" aria-label="Slide ${i + 1}"></button>`).join('');
+  dkShow();
+}
+function dkShow() {
+  $$('.dk-slide').forEach(el => el.classList.toggle('on', DK.all || +el.dataset.slide === DK.idx + 1));
+  $$('#dkDots button').forEach((b, i) => b.classList.toggle('on', i === DK.idx)); $('#dkDots').classList.toggle('hidden', DK.all);
+  const p = $('#dkPos'); if (p) p.textContent = DK.all ? 'semua' : (DK.idx + 1) + ' / 6';
+  const g = $$('[data-dk="go"]'); if (g.length) { g[0].disabled = DK.all || DK.idx === 0; g[1].disabled = DK.all || DK.idx === 5; }
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-dk]'); if (!el) return;
+  const k = el.dataset.dk;
+  if (k === 'month') { DK.month = dkShift(DK.month, +el.dataset.n); DK.idx = 0; await dkLoad(); }
+  else if (k === 'go') { DK.idx = Math.max(0, Math.min(5, DK.idx + (+el.dataset.n))); dkShow(); }
+  else if (k === 'dot') { DK.idx = +el.dataset.i; dkShow(); }
+  else if (k === 'all') { DK.all = !DK.all; el.textContent = DK.all ? 'Mode slide' : 'Lihat semua'; dkShow(); }
+  else if (k === 'full') { try { document.fullscreenElement ? document.exitFullscreen() : $('#sec-direksi').requestFullscreen(); } catch (_) { toast('Browser ini tidak mendukung layar penuh', true); } }
+  else if (k === 'print') { document.body.classList.add('dk-printing'); window.print(); }
+  else if (k === 'save') { try { await api('/direksi/notes?month=' + DK.month, {method: 'PUT', body: {highlights: $('#note-highlights').value, issues: $('#note-issues').value, decisions: $('#note-decisions').value}}); toast('Catatan meeting tersimpan'); await dkLoad(); } catch (err) { toast(err.message, true); } }
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('dk-printing'));
+document.addEventListener('keydown', e => {
+  if (!S.state || S.section !== 'sec-direksi' || DK.all || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  const n = ['ArrowRight', 'PageDown'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0;
+  if (n) { e.preventDefault(); DK.idx = Math.max(0, Math.min(5, DK.idx + n)); dkShow(); }
+});
+const NAV_ITEMS = [['sec-form','Isi laporan'],['sec-status','Hari ini'],['sec-blockers','Blocker'],['sec-mine','Laporan saya'],['sec-team','Tim'],['sec-grid','7 hari'],['sec-trends','Tren'],['sec-ranking','Peringkat'],['sec-workload','Beban kerja'],['sec-direksi','Report Direksi'],['sec-wla','WLA HR'],['sec-guide','Panduan'],['sec-panel','Panel']];
 const available = id => !$('#' + id).classList.contains('hidden');
 function renderNav() {
   $('#nav').innerHTML = NAV_ITEMS.filter(([id]) => available(id)).map(([id, t]) => `<button type="button" data-id="${id}" class="${id === S.section ? 'on' : ''}">${t}</button>`).join('');
@@ -228,6 +299,7 @@ function showSection(id, scrollTop) {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
   if (scrollTop) window.scrollTo({top: 0, behavior: 'smooth'});
   if (id === 'sec-guide') { if (isHr()) openGuideTab('wla'); const on = $('#guideTabs button.on'); if (on && on.dataset.tab === 'mulai') animateSteps(); }
+  if (id === 'sec-direksi' && !DK.d) dkLoad();
   updateFab();
 }
 function updateFab() { const st = S.state; if (!st) return; const filled = st.reports.some(r => r.memberId === A().id && r.date === st.today); $('#fab').classList.toggle('hidden', !(mustReport() && st.isWorkday && !filled && !S.editing && S.section !== 'sec-form' && window.innerWidth < 720)); }

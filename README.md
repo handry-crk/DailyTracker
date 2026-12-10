@@ -52,6 +52,11 @@ tests/     test_rules.py (15 acceptance test)   scripts/  import_backup.py · br
 ## Skor beban kerja
 Dasar = kapasitas yang diisi anggota (Longgar 15 · Pas 40 · Padat 65 · Overload 90; 40 bila tidak diisi → ditandai *est.*), ditambah: jam kerja > 8 (maks 15), Delay/Blocked (10), kirim setelah 20.00 (8), volume activity di atas median fungsi (10), rencana besok yang tidak muncul di laporan berikutnya (5), +10 per blocker terbuka > 3 hari (maks 20). Label: < 40 Longgar · 40–60 Seimbang · 61–80 Padat · > 80 Overload. Bobot & ambang bisa diubah lewat `PUT /api/settings {"workload": {...}}`.
 
-## Endpoint standar Report Direksi (report.crkgroup.app)
+## Report Direksi (menu standar crkgroup.app)
 
-`GET /api/public-metrics/direksi?month=YYYY-MM` dengan header `X-API-Key` = env `REPORT_HUB_API_KEY` (tanpa env ini endpoint tertutup) mengembalikan kepatuhan lapor harian tim dalam bentuk standar semua app crkgroup.app (`metrics`, `attention`, `notes`). Kepatuhan dihitung dari baris `logic.ranking()`, daftar perlu perhatian dari `logic.attention()`; tidak ada rumus baru dan tidak memuat isi laporan atau email anggota.
+Menu **Report Direksi** (hanya Manager dan PIN panel) menyajikan bahan meeting direksi per bulan dalam 6 slide: Ringkasan Periode, Laporan Terisi per Hari, Kepatuhan per Anggota, Kepatuhan per Job Function, Perlu Perhatian, Catatan & Keputusan Meeting. Bisa dicetak ke PDF (A4 landscape, satu slide per halaman).
+
+- Tidak ada rumus baru: kepatuhan dari baris `logic.ranking()` (menu Peringkat), daftar perlu perhatian dari `logic.attention()`.
+- Halaman dimuat saat dibuka dan tidak ikut refresh otomatis, supaya catatan yang sedang diketik tidak hilang.
+- Catatan meeting tersimpan per bulan di koleksi `direksi_notes`.
+- API: `GET /api/direksi/report?month=`, `PUT /api/direksi/notes?month=`, dan `GET /api/public-metrics/direksi?month=` dengan header `X-API-Key` = env `REPORT_HUB_API_KEY` (tanpa env ini endpoint tertutup). Endpoint publik berbentuk standar untuk report.crkgroup.app dan tidak memuat rincian per anggota selain daftar perlu perhatian, isi laporan, atau email.

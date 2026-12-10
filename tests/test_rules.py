@@ -339,6 +339,26 @@ def test_public_direksi_standar(c, monkeypatch):
     assert m["reportsFilled"]["value"] + m["reportsMissed"]["value"] >= 1 and m["needAttention"]["value"] is not None and m["openBlockers"]["value"] == 0
     assert all(x["level"] in ("bad", "warn") and x["title"] and x["detail"] for x in j["attention"])
     assert "Follow up KOL" not in res.text and "example.com" not in res.text             # tanpa isi laporan dan email anggota
+    assert j["notes"] == {"highlights": "", "issues": "", "decisions": "", "updatedAt": None, "updatedBy": None} and "members" not in j
+    # halaman di dalam app: hanya Manager / PIN panel
+    mg = reg(c, "Handry", "Marketing Manager")
+    assert c.get("/api/direksi/report").status_code == 403
+    for tok in (a["token"], r["token"]):
+        assert c.get("/api/direksi/report", headers=H(tok)).status_code == 403                      # Leader dan anggota
+        assert c.put("/api/direksi/notes", json={"highlights": "x"}, headers=H(tok)).status_code == 403
+    assert c.get("/api/direksi/report?month=2026-13", headers=H(mg["token"])).status_code == 422
+    d = c.get("/api/direksi/report", headers=H(mg["token"])).json()
+    assert d["canEdit"] and [x["value"] for x in d["metrics"]] == [x["value"] for x in c.get("/api/public-metrics/direksi", headers=K).json()["metrics"]]
+    rani = next(x for x in d["members"] if x["name"] == "Rani")
+    rk = next(x for x in c.get("/api/ranking?days=30", headers=H(mg["token"])).json()["ranking"] if x["name"] == "Rani")
+    assert rani["filled"] == 1 and rani["filled"] <= rk["filled"] and sum(x["reports"] for x in d["days"]) == m["reportsFilled"]["value"]
+    assert sum(g["filled"] for g in d["roles"]) == m["reportsFilled"]["value"] and sum(g["members"] for g in d["roles"]) == m["members"]["value"]
+    assert c.put("/api/direksi/notes", json={"issues": "y" * 4001}, headers=H(mg["token"])).status_code == 422
+    n = c.put("/api/direksi/notes", json={"highlights": " Kepatuhan naik ", "decisions": "Tegur 3 orang"}, headers=H(mg["token"]))
+    assert n.status_code == 200 and n.json()["highlights"] == "Kepatuhan naik" and n.json()["updatedBy"] == "Handry"
+    n2 = c.put("/api/direksi/notes", json={"issues": "Banyak cuti"}, headers=H(mg["token"])).json()
+    assert n2["decisions"] == "Tegur 3 orang" and n2["issues"] == "Banyak cuti"
+    assert c.get("/api/public-metrics/direksi", headers=K).json()["notes"]["issues"] == "Banyak cuti"
     old = c.get("/api/public-metrics/direksi?month=2025-01", headers=K).json()
     mo = {x["key"]: x for x in old["metrics"]}
     assert old["period"] == {"from": "2025-01-01", "to": "2025-01-31", "running": False} and mo["needAttention"]["value"] is None and old["attention"] == []

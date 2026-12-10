@@ -631,19 +631,22 @@ async def wla_export(memberId: Optional[str] = None, actor=Depends(actor_from)):
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-# ------------------------------------------------------------------ endpoint standar untuk report.crkgroup.app
-# Bentuk yang sama di semua app crkgroup.app. Tidak ada rumus baru: kepatuhan lapor dari logic.ranking() (dipakai menu Ranking),
-# daftar perlu perhatian dari logic.attention() (dipakai panel Leader). Kunci: env REPORT_HUB_API_KEY; tanpa env ini endpoint tertutup.
-@app.get("/api/public-metrics/direksi")
-async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header("")):
-    import calendar, hmac
-    key = os.getenv("REPORT_HUB_API_KEY", "")
-    if not key or not x_api_key or not hmac.compare_digest(x_api_key, key):
-        raise ApiError("API key tidak valid", 401)
-    today = today_str()
-    m = month or to[:7] or today[:7]
+# ------------------------------------------------------------------ Report Direksi (menu standar crkgroup.app)
+# Tidak ada rumus baru: kepatuhan lapor dari logic.ranking() (dipakai menu Peringkat), daftar perlu perhatian dari logic.attention()
+# (dipakai panel Leader). Endpoint publik memakai env REPORT_HUB_API_KEY; tanpa env ini endpoint tertutup.
+DK_FIELDS = ("highlights", "issues", "decisions")
+
+
+def dk_month(m):
+    m = m or today_str()[:7]
     if not (len(m) == 7 and m[4] == "-" and m[:4].isdigit() and m[5:].isdigit() and 2020 <= int(m[:4]) <= 2100 and 1 <= int(m[5:]) <= 12):
         raise ApiError("Format bulan harus YYYY-MM", 422)
+    return m
+
+
+async def dk_build(m, detail=False):
+    import calendar
+    today = today_str()
     y, mo = int(m[:4]), int(m[5:])
     first, last = f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
     is_current = m == today[:7]
@@ -653,16 +656,17 @@ async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header(
 
     async def agg(a, b):
         if a > today:
-            return None
+            return None, [], []
         reps = await svc.reports_range(a, b)
         rows = logic.ranking(team, reps, leaves, s, b, int(b[8:]) - int(a[8:]) + 1, today, hhmm_now())
         due, filled = sum(r["due"] for r in rows), sum(r["filled"] for r in rows)
         ot = [r["onTimePct"] for r in rows if r["due"]]
-        return {"due": due, "filled": filled, "pct": round(100 * filled / due, 1) if due else None, "missed": due - filled,
-                "onTime": round(sum(ot) / len(ot), 1) if ot else None, "members": sum(1 for r in rows if r["due"]),
-                "delayBlocked": sum(r["delayBlocked"] for r in rows)}
+        return ({"due": due, "filled": filled, "pct": round(100 * filled / due, 1) if due else None, "missed": due - filled,
+                 "onTime": round(sum(ot) / len(ot), 1) if ot else None, "members": sum(1 for r in rows if r["due"]),
+                 "delayBlocked": sum(r["delayBlocked"] for r in rows)}, rows, reps)
 
-    cur, prev = await agg(first, end), await agg(pfirst, plast)
+    cur, rows, reps = await agg(first, end)
+    prev, _, _ = await agg(pfirst, plast)
     cur = cur or {}; prev = prev or {}
 
     def M(k, label, unit, better, value, prv=None, agg_="avg", partial=False, note=None):
@@ -672,9 +676,9 @@ async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header(
     att, need, open_blockers = [], None, None
     if is_current:
         reps30 = await svc.reports_range(add_days(today, -29), today)
-        rows = logic.attention(team, reps30, leaves, s, today, hhmm_now())["rows"]
-        need = len(rows)
-        for r in rows[:12]:
+        arows = logic.attention(team, reps30, leaves, s, today, hhmm_now())["rows"]
+        need = len(arows)
+        for r in arows[:12]:
             att.append({"level": "bad" if r["missStreak"] >= 5 else "warn", "title": f"{r['name']} ({r['role']})", "detail": "; ".join(r["reasons"]) + "."})
         open_blockers = sum(1 for b in await svc.db.find("blockers") if b.get("status") == "open")
     metrics = [
@@ -687,9 +691,68 @@ async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header(
         M("needAttention", "Anggota perlu perhatian", "orang", "down", need, None, "last"),
         M("openBlockers", "Blocker terbuka", "blocker", "down", open_blockers, None, "last"),
     ]
-    return {"app": "dailytracker", "granularity": "month", "period": {"from": first, "to": end, "running": is_current},
-            "prev": {"from": pfirst, "to": plast}, "metrics": metrics, "attention": att,
-            "notes": {"highlights": "", "issues": "", "decisions": "", "updatedAt": None, "updatedBy": None}, "asOf": now_iso()}
+    n = await svc.db.find_one("direksi_notes", {"month": m}) or {}
+    out = {"app": "dailytracker", "month": m, "prevMonth": pfirst[:7], "isCurrent": is_current, "today": today,
+           "period": {"from": first, "to": end, "running": is_current}, "prev": {"from": pfirst, "to": plast}, "metrics": metrics, "attention": att,
+           "needCount": need, "notes": {**{f: n.get(f, "") for f in DK_FIELDS}, "updatedAt": n.get("updatedAt"), "updatedBy": n.get("updatedBy")}}
+    if detail:      # rincian per anggota hanya untuk halaman di dalam app, tidak ikut endpoint publik
+        per_day = {}
+        for r in reps:
+            per_day[r["date"]] = per_day.get(r["date"], 0) + 1
+        days, d = [], first
+        while d <= end:
+            days.append({"date": d, "reports": per_day.get(d, 0)}); d = add_days(d, 1)
+        roles = {}
+        for r in rows:
+            if not r["due"]: continue
+            g = roles.setdefault(r["role"], {"role": r["role"], "members": 0, "due": 0, "filled": 0})
+            g["members"] += 1; g["due"] += r["due"]; g["filled"] += r["filled"]
+        for g in roles.values():
+            g["pct"] = round(100 * g["filled"] / g["due"], 1)
+        out["days"] = days
+        out["members"] = sorted([{k: r[k] for k in ("name", "role", "due", "filled", "pct", "onTimePct", "missed", "streak")} for r in rows if r["due"]],
+                                key=lambda r: (r["pct"], r["name"].lower()))
+        out["roles"] = sorted(roles.values(), key=lambda g: (g["pct"], g["role"]))
+    return out
+
+
+def dk_access(a):
+    if a.get("kind") not in ("manager", "panel"): raise ApiError("Report Direksi hanya untuk Manager atau PIN panel", 403)
+
+
+@app.get("/api/direksi/report")
+async def direksi_report(month: str = "", actor=Depends(actor_from)):
+    dk_access(actor)
+    return {**await dk_build(dk_month(month), True), "canEdit": True}
+
+
+@app.put("/api/direksi/notes")
+async def direksi_notes(request: Request, month: str = "", actor=Depends(actor_from)):
+    dk_access(actor)
+    m = dk_month(month)
+    b = await request.json()
+    old = await svc.db.find_one("direksi_notes", {"month": m}) or {}
+    data = {}
+    for f in DK_FIELDS:
+        v = b.get(f, old.get(f, "")) if isinstance(b, dict) else None
+        if not isinstance(v, str) or len(v) > 4000: raise ApiError("Catatan maksimal 4.000 karakter per kolom", 422)
+        data[f] = v.strip()
+    doc = {"month": m, **data, "updatedAt": now_iso(), "updatedBy": actor.get("name") or "Panel"}
+    if old: await svc.db.update("direksi_notes", {"month": m}, doc)
+    else: await svc.db.insert("direksi_notes", {"id": "dkn-" + m, **doc})
+    return {k: doc[k] for k in (*DK_FIELDS, "updatedAt", "updatedBy")}
+
+
+@app.get("/api/public-metrics/direksi")
+async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header("")):
+    """Bentuk standar semua app crkgroup.app untuk report.crkgroup.app; tanpa rincian per anggota selain daftar perlu perhatian."""
+    import hmac
+    key = os.getenv("REPORT_HUB_API_KEY", "")
+    if not key or not x_api_key or not hmac.compare_digest(x_api_key, key):
+        raise ApiError("API key tidak valid", 401)
+    r = await dk_build(dk_month(month or to[:7]))
+    return {"app": "dailytracker", "granularity": "month", "period": r["period"], "prev": r["prev"], "metrics": r["metrics"],
+            "attention": r["attention"], "notes": r["notes"], "asOf": now_iso()}
 
 
 # ------------------------------------------------------------------ realtime (SSE)
