@@ -11,7 +11,7 @@ from .config import ENV, ROLES, ROLE_KPIS, ROLE_PREFIX, LEAVE_TYPES, CAPACITIES,
 from .db import make_db
 from .service import Service, ApiError
 from .jobs import Jobs
-from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte
+from .wla import WLA, PERIODS, params as wla_params, fte as wla_fte, incomplete_rows
 from .changelog import for_kind, LATEST
 from .push import Push, keys as vapid_keys
 from .util import (new_id as new_id_, hr_token, today_str, hhmm_now, add_days, parse_date, member_token, panel_token, view_token, sign, pin_verify, fmt_id,
@@ -555,7 +555,7 @@ async def wa_texts(actor=Depends(actor_from)):
 async def wla_me(actor=Depends(actor_from)):
     require_member(actor)
     s = await svc.settings(); doc = await wla.get(actor["id"])
-    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s))}
+    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s)), "incomplete": incomplete_rows(doc["tasks"])}
 
 
 @app.get("/api/wla/suggest")
@@ -572,7 +572,7 @@ async def wla_save_me(p: dict, actor=Depends(actor_from)):
     if status not in (None, "draft", "submitted"): raise ApiError("Status tidak dikenal")
     doc = await wla.save(actor["id"], p.get("tasks"), actor, status)
     s = await svc.settings(); svc.notify()
-    return {**doc, "fte": wla_fte(doc["tasks"], wla_params(s))}
+    return {**doc, "fte": wla_fte(doc["tasks"], wla_params(s)), "incomplete": incomplete_rows(doc["tasks"])}
 
 
 @app.get("/api/wla/summary")
@@ -605,7 +605,7 @@ async def wla_set_params(p: dict, actor=Depends(actor_from)):
 async def wla_member(member_id: str, actor=Depends(actor_from)):
     if not wla_reader(actor) and actor.get("id") != member_id: raise ApiError("Hanya Leader/Manager atau HR", 403)
     s = await svc.settings(); doc = await wla.get(member_id)
-    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s))}
+    return {**doc, "periods": PERIODS, "params": wla_params(s), "fte": wla_fte(doc["tasks"], wla_params(s)), "incomplete": incomplete_rows(doc["tasks"])}
 
 
 @app.put("/api/wla/members/{member_id}")
@@ -615,7 +615,7 @@ async def wla_save_member(member_id: str, p: dict, actor=Depends(actor_from)):
     if status not in (None, "draft", "submitted", "reviewed"): raise ApiError("Status tidak dikenal")
     doc = await wla.save(member_id, p.get("tasks"), actor, status)
     await svc.audit(actor, "Ubah WLA", f"{member_id} · {len(doc['tasks'])} aktivitas · {doc['status']}")
-    svc.notify(); return doc
+    svc.notify(); return {**doc, "incomplete": incomplete_rows(doc["tasks"])}
 
 
 @app.get("/api/wla/export")

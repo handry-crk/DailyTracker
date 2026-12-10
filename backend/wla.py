@@ -35,19 +35,31 @@ def fte(tasks, p):
             "hoursPerDay": round(total / p["daysPerYear"] / 60, 1) if tasks else 0}
 
 
-def validate_tasks(raw):
+def validate_tasks(raw, strict=True):
+    """strict=True (kirim/review): setiap baris lengkap. strict=False (draft): baris kosong dibuang,
+    baris setengah jadi tetap disimpan apa adanya supaya draft tidak pernah hilang."""
     out = []
     for i, t in enumerate(raw or []):
-        proc = str(t.get("process") or "").strip(); act = str(t.get("activity") or "").strip()
-        if not proc or not act: raise ApiError(f"Baris {i + 1}: Process Description dan Activities wajib diisi")
+        proc = str(t.get("process") or "").strip(); act = str(t.get("activity") or "").strip(); deliv = str(t.get("deliverable") or "").strip()
+        if not strict and not (proc or act or deliv): continue
+        if strict and (not proc or not act): raise ApiError(f"Baris {i + 1}: Process Description dan Activities wajib diisi")
         try: freq = float(str(t.get("freq") or "0").replace(",", ".")); minutes = float(str(t.get("minutes") or "0").replace(",", "."))
-        except ValueError: raise ApiError(f"Baris {i + 1}: Frekuensi dan Time harus angka")
-        if freq <= 0 or minutes <= 0: raise ApiError(f"Baris {i + 1}: Frekuensi dan Time harus lebih dari 0")
+        except ValueError:
+            if strict: raise ApiError(f"Baris {i + 1}: Frekuensi dan Time harus angka")
+            freq, minutes = 0.0, 0.0
+        if strict and (freq <= 0 or minutes <= 0): raise ApiError(f"Baris {i + 1}: Frekuensi dan Time harus lebih dari 0")
         period = t.get("period") or "Daily"
-        if period not in PERIODS: raise ApiError(f"Baris {i + 1}: Periode tidak dikenal")
-        out.append({"id": t.get("id") or new_id(8), "process": proc, "activity": act, "deliverable": str(t.get("deliverable") or "").strip(),
-                    "freq": freq, "minutes": minutes, "period": period, "remark": str(t.get("remark") or "").strip()})
+        if period not in PERIODS:
+            if strict: raise ApiError(f"Baris {i + 1}: Periode tidak dikenal")
+            period = "Daily"
+        out.append({"id": t.get("id") or new_id(8), "process": proc, "activity": act, "deliverable": deliv,
+                    "freq": max(0.0, freq), "minutes": max(0.0, minutes), "period": period, "remark": str(t.get("remark") or "").strip()})
     return out
+
+
+def incomplete_rows(tasks):
+    """Nomor baris (1-based) yang belum lengkap — dipakai UI untuk menandai draft."""
+    return [i + 1 for i, t in enumerate(tasks) if not t.get("process") or not t.get("activity") or not (t.get("freq") or 0) > 0 or not (t.get("minutes") or 0) > 0]
 
 
 class WLA:
@@ -61,10 +73,11 @@ class WLA:
     async def save(self, member_id, tasks, actor, status=None):
         m = await self.svc.member(member_id)
         if not m: raise ApiError("Anggota tidak ditemukan", 404)
-        tasks = validate_tasks(tasks)
         cur = await self.get(member_id)
+        st = status or cur.get("status") or "draft"
+        tasks = validate_tasks(tasks, strict=(st != "draft"))
         doc = {"memberId": member_id, "tasks": tasks, "updatedAt": now_iso(), "updatedBy": actor.get("name", ""),
-               "status": status or cur.get("status") or "draft", "submittedAt": cur.get("submittedAt")}
+               "status": st, "submittedAt": cur.get("submittedAt")}
         if status == "submitted": doc["submittedAt"] = now_iso()
         if status == "reviewed": doc["reviewedAt"] = now_iso(); doc["reviewedBy"] = actor.get("name", "")
         await self.svc.db.replace("wla", {"memberId": member_id}, doc)

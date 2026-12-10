@@ -15,8 +15,15 @@ def test_wla_fte_and_save(c):
     at(MON, "10:00"); a = reg(c, "Agoy", "KOL Lead"); r = reg(c, "Hamdi", "Creative Production")
     me = c.get("/api/wla/me", headers=H(r["token"])).json()
     assert me["tasks"] == [] and me["fte"]["label"] == "Belum diisi" and me["params"]["daysPerYear"] == 264
-    bad = c.put("/api/wla/me", json={"tasks": [{"process": "x", "activity": "", "freq": 1, "minutes": 10}]}, headers=H(r["token"]))
-    assert bad.status_code == 400
+    # draft is lenient: half-filled rows are kept, fully empty rows dropped, nothing is lost
+    half = [{"process": "x", "activity": "", "freq": 1, "minutes": 10}, {"process": "", "activity": "", "deliverable": ""}, {"process": "Konten", "activity": "Edit video", "freq": "abc", "minutes": 30}]
+    dr = c.put("/api/wla/me", json={"tasks": half, "status": "draft"}, headers=H(r["token"]))
+    assert dr.status_code == 200 and dr.json()["status"] == "draft" and len(dr.json()["tasks"]) == 2 and dr.json()["incomplete"] == [1, 2]
+    assert len(c.get("/api/wla/me", headers=H(r["token"])).json()["tasks"]) == 2
+    # submitting the same rows is strict
+    bad = c.put("/api/wla/me", json={"tasks": half, "status": "submitted"}, headers=H(r["token"]))
+    assert bad.status_code == 400 and "Baris 1" in bad.json()["error"]
+    assert c.get("/api/wla/me", headers=H(r["token"])).json()["status"] == "draft"
     doc = c.put("/api/wla/me", json={"tasks": TASKS, "status": "submitted"}, headers=H(r["token"])).json()
     # annual minutes: 60*52.8 + 30*52.8 + 180*264 + 120*12 = 3168+1584+47520+1440 = 53712 ; available 264*480*0.9 = 114048 → 0.47
     assert doc["fte"]["annualMinutes"] == 53712 and doc["fte"]["availableMinutes"] == 114048 and doc["fte"]["fte"] == 0.47
