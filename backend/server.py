@@ -439,6 +439,12 @@ async def put_settings(p: dict, actor=Depends(actor_from)):
     svc.notify(); return svc.public_settings(s)
 
 
+@app.post("/api/members")
+async def add_member(p: dict, actor=Depends(actor_from)):
+    require_priv(actor)
+    m = await svc.add_member(p, actor); svc.notify(); return svc.public_member(m)
+
+
 @app.put("/api/members/{member_id}")
 async def put_member(member_id: str, p: dict, actor=Depends(actor_from)):
     require_priv(actor)

@@ -33,7 +33,9 @@ def on_leave(lmap, member_id, date):
 
 
 def member_start(m, skip_join_day=False):
-    """first due date for a member = createdAt (WIB date), +1 day when the registration day is excluded."""
+    """first due date for a member = startDate set by Leader when added (counted as is), else createdAt (WIB date),
+    +1 day when the registration day is excluded."""
+    if m.get("startDate"): return str(m["startDate"])[:10]
     c = str(m.get("createdAt") or "")[:10]
     if len(c) != 10: return "2000-01-01"
     return add_days(c, 1) if skip_join_day else c

@@ -564,19 +564,63 @@ $('#memberSearch').oninput = renderMemberTable; $('#memberInactive').onchange = 
 function openMemberDrawer(mid) {
   const st = S.state, m = st.team.find(x => x.id === mid); if (!m) return;
   openDrawer(`<div class="row spread"><h2>${esc(m.name)} <span class="sub">${esc(m.role)}</span></h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div>
-    <div class="mdrawer"><div class="grid2"><label class="f">Nama<input id="mdName" type="text" value="${esc(m.name)}"></label><label class="f">Job function<select id="mdRole">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label><label class="f">Email<input id="mdEmail" type="email" value="${esc(m.email || '')}"></label><label class="f">No. WhatsApp<span class="h">opsional, catatan saja</span><input id="mdPhone" type="text" value="${esc(m.phone || '')}"></label></div>
+    <div class="mdrawer"><div class="grid2"><label class="f">Nama<input id="mdName" type="text" value="${esc(m.name)}"></label><label class="f">Job function<select id="mdRole">${S.meta.roles.map(r => `<option ${r === m.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label><label class="f">Email<input id="mdEmail" type="email" value="${esc(m.email || '')}"></label><label class="f">No. WhatsApp<span class="h">opsional, catatan saja</span><input id="mdPhone" type="text" value="${esc(m.phone || '')}"></label><label class="f">Mulai dihitung<span class="h">hari pertama wajib lapor</span><input id="mdStart" type="date" value="${esc(m.startDate || (m.createdAt || '').slice(0, 10))}"></label></div>
     <div class="row" style="margin-top:12px"><button class="btn" id="mdSave" type="button">Simpan</button></div>
     <h3 class="small b" style="margin-top:18px">Status</h3>
-    <div class="chips" style="margin-top:6px"><span class="chip">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'} (dari job function)</span><span class="chip">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span><span class="chip">${m.active ? 'Aktif' : 'Nonaktif'}</span><span class="chip">${m.needsPin ? 'PIN belum dibuat' : 'PIN ada'}</span><span class="chip">${(st.pushCounts || {})[m.id] ? '🔔 pengingat HP aktif' : '🔕 pengingat HP belum aktif'}</span><span class="chip">Terakhir aktif: ${ago(m.lastSeenAt || m.lastLoginAt)}</span><span class="chip">Bergabung ${esc((m.createdAt || '').slice(0, 10))}</span></div>
+    <div class="chips" style="margin-top:6px"><span class="chip">${m.kind === 'leader' ? 'Leader' : m.kind === 'manager' ? 'Manager' : 'Anggota'} (dari job function)</span><span class="chip">${m.mustReport ? 'Wajib lapor' : 'Pantau saja'}</span><span class="chip">${m.active ? 'Aktif' : 'Nonaktif'}</span><span class="chip">${m.needsPin ? 'PIN belum dibuat' : 'PIN ada'}</span><span class="chip">${(st.pushCounts || {})[m.id] ? '🔔 pengingat HP aktif' : '🔕 pengingat HP belum aktif'}</span><span class="chip">Terakhir aktif: ${ago(m.lastSeenAt || m.lastLoginAt)}</span><span class="chip">Bergabung ${esc((m.createdAt || '').slice(0, 10))}${m.addedBy ? ' · ditambahkan ' + esc(m.addedBy) : ''}</span></div>
     <div class="row" style="margin-top:12px"><button class="btn sm ghost" id="mdMust" type="button">${m.mustReport ? 'Jadikan pantau saja' : 'Jadikan wajib lapor'}</button><button class="btn sm ghost" id="mdActive" type="button">${m.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm ghost" id="mdPin" type="button">Reset PIN</button><button class="btn sm ghost" id="mdWindow" type="button">Lihat 3 hari terakhir</button></div>
     <p class="tiny muted" style="margin-top:10px">Reset PIN: PIN yang diketik anggota saat masuk berikutnya menjadi PIN barunya. Nonaktif: tidak bisa masuk, tidak dihitung, data tetap tersimpan.</p></div>`);
   const act = async body => { try { await api('/members/' + mid, {method:'PUT', body}); toast('Tersimpan'); closeDrawer(); load(); } catch (e) { toast(e.message, true); } };
-  $('#mdSave').onclick = () => act({name: $('#mdName').value, role: $('#mdRole').value, email: $('#mdEmail').value, phone: $('#mdPhone').value});
+  const origStart = m.startDate || (m.createdAt || '').slice(0, 10);
+  $('#mdSave').onclick = () => act({name: $('#mdName').value, role: $('#mdRole').value, email: $('#mdEmail').value, phone: $('#mdPhone').value, ...($('#mdStart').value && $('#mdStart').value !== origStart ? {startDate: $('#mdStart').value} : {})});
   $('#mdMust').onclick = () => act({mustReport: !m.mustReport});
   $('#mdActive').onclick = () => { if (confirm(`${m.active ? 'Nonaktifkan' : 'Aktifkan'} ${m.name}?`)) act({active: !m.active}); };
   $('#mdPin').onclick = () => { if (confirm(`Reset PIN ${m.name}?`)) act({resetPin: true}); };
   $('#mdWindow').onclick = () => { closeDrawer(); openWindow(mid); };
 }
+function memberInvite(m, hasPin) {
+  const st = S.state.settings || {}, start = m.startDate || S.state.today;
+  return `Halo ${m.name}! 👋\nKamu sudah didaftarkan di *CRK Daily Tracker* tim Marketing & Branding.\n\n1. Buka ${location.origin}\n2. Pilih nama *${m.name}*\n3. ${hasPin ? 'Masukkan PIN awal (dikirim terpisah)' : 'Buat PIN 4–6 angka — PIN yang kamu ketik pertama kali jadi PIN kamu, simpan baik-baik'}\n\nLaporan harian mulai *${fmtID(start)}*, batas isi tiap hari kerja jam *${st.deadline || '21:00'} WIB*. Cara mengisi ada di menu *Panduan*. Aktifkan juga "Pengingat di HP" supaya tidak lupa 🙏`;
+}
+function openAddMember(prefill) {
+  const st = S.state, today = S.state.today, dom = (() => { const c = {}; st.team.forEach(m => { const d = (m.email || '').split('@')[1]; if (d) c[d] = (c[d] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || 'citarasakuliner.com'; })();
+  const pf = prefill || {};
+  openDrawer(`<div class="row spread"><h2>Tambah anggota</h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div>
+    <form id="formAddMember" class="mdrawer" autocomplete="off">
+      <div class="grid2">
+        <label class="f">Nama lengkap<span class="h">seperti yang dipakai di tim</span><input id="amName" type="text" required minlength="2" value="${esc(pf.name || '')}"></label>
+        <label class="f">Job function<span class="h">menentukan peran & KPI</span><select id="amRole" required><option value="">— pilih —</option>${S.meta.roles.map(r => `<option ${r === pf.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+        <label class="f">Email kantor<span class="h">opsional</span><input id="amEmail" type="email" placeholder="nama@${esc(dom)}"></label>
+        <label class="f">No. WhatsApp<span class="h">opsional, catatan saja</span><input id="amPhone" type="text" inputmode="tel" placeholder="08…"></label>
+        <label class="f">Mulai dihitung<span class="h">hari pertama wajib lapor</span><input id="amStart" type="date" value="${pf.startDate || today}" min="${addDays(today, -31)}" max="${addDays(today, 90)}"></label>
+        <label class="f">PIN awal<span class="h">opsional — kosongkan agar anggota membuat sendiri</span><input id="amPin" type="text" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" placeholder="kosong = dibuat sendiri"></label>
+      </div>
+      <div class="chips" id="amKind" style="margin-top:10px"></div>
+      <p class="err hidden" id="amErr"></p>
+      <div class="row" style="margin-top:12px"><button class="btn" type="submit">Tambah</button><span class="tiny muted">Tercatat di riwayat. Laporan sebelum tanggal mulai tidak dihitung bolong.</span></div>
+    </form>`);
+  const kind = () => { const r = $('#amRole').value; const k = !r ? '' : (S.meta.leaderRoles || []).includes(r) ? 'Leader — lapor + akses Panel' : (S.meta.managerRoles || []).includes(r) ? 'Manager — pantau saja, tidak wajib lapor' : 'Anggota — wajib lapor harian'; $('#amKind').innerHTML = k ? `<span class="chip">${esc(k)}</span>` : ''; };
+  $('#amRole').onchange = kind; kind();
+  $('#amEmail').onblur = e => { const v = e.target.value.trim(); if (v && !v.includes('@')) e.target.value = v + '@' + dom; };
+  setTimeout(() => $('#amName').focus(), 50);
+  $('#formAddMember').onsubmit = async e => { e.preventDefault(); showErr($('#amErr'), '');
+    const pin = $('#amPin').value.trim();
+    const body = {name: $('#amName').value, role: $('#amRole').value, email: $('#amEmail').value, phone: $('#amPhone').value, startDate: $('#amStart').value, pin};
+    try { const m = await api('/members', {method:'POST', body}); load(); showAdded(m, !!pin); }
+    catch (err) { showErr($('#amErr'), err.message); } };
+}
+function showAdded(m, hasPin) {
+  const txt = memberInvite(m, hasPin);
+  openDrawer(`<div class="row spread"><h2>✅ ${esc(m.name)} ditambahkan</h2><button class="btn sm ghost" id="drawerClose" type="button">Tutup</button></div>
+    <div class="mdrawer"><p class="small">${esc(m.role)} · mulai dihitung ${esc(fmtID(m.startDate))} · ${hasPin ? 'PIN awal sudah diatur — kirim PIN lewat chat terpisah.' : 'PIN dibuat sendiri saat pertama masuk.'}</p>
+    <h3 class="small b" style="margin-top:12px">Pesan undangan (siap tempel ke WhatsApp)</h3>
+    <textarea id="amInvite" rows="10" style="width:100%;font-size:.9rem" readonly>${esc(txt)}</textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="amCopy" type="button">Salin pesan</button>${m.phone ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(waNum(m.phone))}?text=${encodeURIComponent(txt)}">Buka WhatsApp</a>` : ''}<button class="btn ghost" id="amMore" type="button">+ Tambah lagi</button></div></div>`);
+  $('#amCopy').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('Pesan tersalin'); } catch (e) { $('#amInvite').select(); document.execCommand('copy'); toast('Pesan tersalin'); } };
+  $('#amMore').onclick = () => openAddMember({role: m.role, startDate: m.startDate});
+}
+function waNum(p) { let d = String(p).replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); return d; }
+$('#btnAddMember').onclick = () => openAddMember();
 $('#hrLink').onclick = async () => { const s = S.state.settings; const txt = `Halo HR, data WLA (Task Individu per Function) tim Marketing & Branding bisa dilihat dan diunduh di ${location.origin} → tombol "Akses HR (WLA)" → masukkan PIN HR (dikirim terpisah). Di sana ada rekap FTE semua anggota, form Excel per orang, dan ZIP semua + rekap.`; try { await navigator.clipboard.writeText(txt); toast(s.hrEnabled ? 'Pesan tersalin — kirim PIN HR lewat jalur terpisah' : 'Pesan tersalin — PIN HR belum diatur, isi dulu lalu Simpan', !s.hrEnabled); } catch (e) { prompt('Salin pesan ini:', txt); } };
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');

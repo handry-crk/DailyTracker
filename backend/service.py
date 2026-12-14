@@ -107,7 +107,8 @@ class Service:
         return {"id": m["id"], "name": m["name"], "role": m["role"], "email": m.get("email", ""), "phone": m.get("phone", ""),
                 "active": m.get("active", True), "mustReport": m.get("mustReport", True), "createdAt": m.get("createdAt"),
                 "kind": logic.role_kind(m["role"]), "needsPin": not m.get("pinHash"),
-                "lastLoginAt": m.get("lastLoginAt"), "lastSeenAt": m.get("lastSeenAt")}
+                "lastLoginAt": m.get("lastLoginAt"), "lastSeenAt": m.get("lastSeenAt"),
+                "startDate": m.get("startDate"), "addedBy": m.get("addedBy")}
 
     async def touch(self, member):
         """Record activity (throttled to once per 10 minutes)."""
@@ -131,6 +132,35 @@ class Service:
              "createdAt": now_wib().strftime("%Y-%m-%dT%H:%M:%S%z"), "failedAttempts": 0, "lockedUntil": None,
              "lastLoginAt": now_iso(), "lastSeenAt": now_iso()}
         await self.db.insert("members", m)
+        return m
+
+    async def add_member(self, p, actor):
+        """Leader/Manager/Panel adds a member. PIN optional: empty -> the member's first PIN at login becomes their PIN.
+        startDate (YYYY-MM-DD, default today WIB) = first day counted for reporting (join day is NOT skipped)."""
+        name = str(p.get("name") or "").strip()
+        if len(name) < 2: raise ApiError("Nama minimal 2 huruf")
+        role = p.get("role")
+        if role not in ROLES: raise ApiError("Job function tidak dikenal")
+        email = str(p.get("email") or "").strip().lower()
+        if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email): raise ApiError("Format email tidak valid")
+        pin = str(p.get("pin") or "").strip()
+        if pin and not re.fullmatch(r"\d{4,6}", pin): raise ApiError("PIN awal harus 4–6 digit angka (atau kosongkan)")
+        today = now_wib().strftime("%Y-%m-%d")
+        start = str(p.get("startDate") or today)[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", start): raise ApiError("Tanggal mulai tidak valid")
+        if start < add_days(today, -31) or start > add_days(today, 90): raise ApiError("Tanggal mulai harus antara 31 hari lalu dan 90 hari ke depan")
+        if await self.db.find_one("members", {"nameLower": name.lower()}): raise ApiError("Nama sudah terdaftar — cari di daftar anggota (centang 'tampilkan nonaktif' bila perlu)")
+        if email and await self.db.find_one("members", {"email": email}): raise ApiError("Email sudah dipakai anggota lain")
+        mid = slug(name)
+        if await self.db.find_one("members", {"id": mid}): mid = f"{mid}-{new_id(4)}"
+        must = p.get("mustReport")
+        m = {"id": mid, "name": name, "nameLower": name.lower(), "role": role, "email": email, "phone": str(p.get("phone") or "").strip(),
+             "pinHash": pin_hash(pin) if pin else None, "active": True,
+             "mustReport": (role not in MONITOR_ROLES) if must is None else bool(must),
+             "createdAt": now_wib().strftime("%Y-%m-%dT%H:%M:%S%z"), "startDate": start, "addedBy": actor.get("name") if isinstance(actor, dict) else "",
+             "failedAttempts": 0, "lockedUntil": None, "lastLoginAt": None, "lastSeenAt": None}
+        await self.db.insert("members", m)
+        await self.audit(actor, "Tambah anggota", f"{name} · {role} · mulai {start}" + (" · PIN awal diatur" if pin else " · PIN dibuat sendiri saat masuk"))
         return m
 
     async def login(self, member_id, pin):
@@ -181,6 +211,10 @@ class Service:
             upd["mustReport"] = bool(patch["mustReport"]); notes.append("Wajib lapor" if upd["mustReport"] else "Pantau saja")
         if "active" in patch and bool(patch["active"]) != bool(m.get("active", True)):
             upd["active"] = bool(patch["active"]); notes.append("Diaktifkan" if upd["active"] else "Dinonaktifkan")
+        if patch.get("startDate") and patch["startDate"] != m.get("startDate"):
+            sd = str(patch["startDate"])[:10]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", sd): raise ApiError("Tanggal mulai tidak valid")
+            upd["startDate"] = sd; notes.append(f"Mulai dihitung: {sd}")
         if patch.get("resetPin"):
             upd["pinHash"] = None; upd["failedAttempts"] = 0; upd["lockedUntil"] = None; notes.append("PIN direset (buat PIN baru saat masuk)")
         if upd:

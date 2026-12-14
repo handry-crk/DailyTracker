@@ -75,6 +75,12 @@ CHANGELOG = [
                "Tombol 'Salin pesan untuk HR' menyiapkan teks undangan; kirim PIN-nya lewat jalur terpisah. Setiap HR masuk dan mengunduh tercatat di riwayat."]},
     {"id": 21, "date": "2026-12-07", "title": "HR bisa mengatur rumus FTE", "kinds": ["leader", "manager"],
      "items": ["Tombol 'Parameter rumus FTE' di WLA HR kini berupa form lengkap (hari/tahun, menit/hari, allowance, batas Underload/Overload, hari per periode, deadline, nama departemen) dan bisa dipakai HR maupun Leader/Manager. Perubahan tercatat di riwayat; ada tombol kembalikan bawaan."]},
+    {"id": 22, "date": "2026-12-10", "title": "Draft WLA tidak bisa hilang lagi", "kinds": [],
+     "items": ["Draft WLA kini tersimpan otomatis beberapa detik setelah mengetik (tulisan 'Tersimpan otomatis' di bawah tombol). Baris yang belum lengkap tetap ikut tersimpan sebagai draft — kelengkapan baru diperiksa saat 'Kirim ke Leader'.",
+               "Kalau koneksi putus, isian disimpan di perangkat; saat membuka WLA lagi muncul tombol 'Pulihkan'. Pesan sukses/gagal simpan kini tampil menetap di atas form, dan baris bermasalah ditandai merah."]},
+    {"id": 23, "date": "2026-12-14", "title": "Tambah anggota dari Panel", "kinds": ["leader", "manager"],
+     "items": ["Panel → Anggota → '+ Tambah anggota': isi nama, job function, email, WhatsApp, tanggal mulai dihitung, dan PIN awal (opsional — kosongkan agar anggota membuat PIN sendiri saat pertama masuk).",
+               "Setelah ditambahkan muncul pesan undangan siap tempel ke WhatsApp (tanpa PIN). Hari sebelum tanggal mulai tidak dihitung bolong; tanggal mulai bisa diubah dari detail anggota. Tercatat di riwayat."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

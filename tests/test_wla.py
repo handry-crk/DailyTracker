@@ -294,3 +294,23 @@ def test_hr_can_adjust_fte_params(c):
     assert c.put("/api/settings", json={"deadline": "22:00"}, headers=H(h)).status_code == 403   # still no general settings
     logs = c.get("/api/state", headers=H(a["token"])).json()["auditLogs"]
     assert any(l["action"] == "Ubah parameter WLA" and l["actor"] == "HR" for l in logs)
+
+
+def test_admin_add_member(c):
+    at(MON, "10:00")
+    lt = reg(c, "Agoy", "KOL Lead")["token"]; mt = reg(c, "Rani", "KOL Officer")["token"]
+    assert c.post("/api/members", json={"name": "X Y", "role": "KOL Officer"}, headers=H(mt)).status_code == 403
+    a = c.post("/api/members", json={"name": "Rina Baru", "role": "KOL Officer", "email": "Rina@citarasakuliner.com", "startDate": TUE}, headers=H(lt))
+    assert a.status_code == 200, a.text
+    j = a.json(); assert j["needsPin"] and j["startDate"] == TUE and j["email"] == "rina@citarasakuliner.com" and j["mustReport"] and j["addedBy"] == "Agoy"
+    assert c.post("/api/members", json={"name": "rina baru", "role": "KOL Officer"}, headers=H(lt)).status_code == 400
+    assert c.post("/api/members", json={"name": "Rina Dua", "role": "KOL Officer", "email": "rina@citarasakuliner.com"}, headers=H(lt)).status_code == 400
+    assert c.post("/api/members", json={"name": "Bad Pin", "role": "KOL Officer", "pin": "12"}, headers=H(lt)).status_code == 400
+    assert c.post("/api/members", json={"name": "Jauh", "role": "KOL Officer", "startDate": "2027-12-01"}, headers=H(lt)).status_code == 400
+    lg = c.post("/api/auth/login", json={"memberId": j["id"], "pin": "4321"}); assert lg.status_code == 200 and lg.json()["pinCreated"] is True
+    assert c.post("/api/auth/login", json={"memberId": j["id"], "pin": "1111"}).status_code == 401
+    b = c.post("/api/members", json={"name": "Budi Baru", "role": "KOL Officer", "pin": "5555"}, headers=H(lt)).json()
+    assert not b["needsPin"] and c.post("/api/auth/login", json={"memberId": b["id"], "pin": "5555"}).json()["pinCreated"] is False
+    from backend.logic import member_start
+    assert member_start({"startDate": TUE, "createdAt": MON + "T10:00:00+0700"}, True) == TUE  # start day itself is counted
+    assert c.put(f"/api/members/{j['id']}", json={"startDate": WED}, headers=H(lt)).json()["startDate"] == WED
