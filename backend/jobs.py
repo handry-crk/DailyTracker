@@ -21,7 +21,8 @@ class Jobs:
         await self.svc.db.insert("reminder_logs", {"date": date, "slot": slot, "sentAt": now_iso(), "count": count, "recipients": recipients, "manual": manual})
 
     def app_url(self, s):
-        return ENV["PUBLIC_BASE_URL"] or s.get("appUrl") or ""
+        from .links import public_url
+        return public_url(s)
 
     async def leaders(self, team, include_managers=False):
         roles = set(LEADER_ROLES) | (set(MONITOR_ROLES) if include_managers else set())

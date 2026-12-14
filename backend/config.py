@@ -73,6 +73,7 @@ ENV = {
     "SECRET_KEY": os.getenv("SECRET_KEY", "change-me-secret"),
     "DEFAULT_PANEL_PIN": os.getenv("DEFAULT_PANEL_PIN", "1234"),
     "PUBLIC_BASE_URL": os.getenv("PUBLIC_BASE_URL", ""),
+    "CANONICAL_URL": os.getenv("CANONICAL_URL", "https://dailytracker.crkgroup.app"),
     "RESEND_API_KEY": os.getenv("RESEND_API_KEY", ""),
     "EMAIL_FROM": os.getenv("EMAIL_FROM", "CRK Daily Tracker <noreply@crkgroup.app>"),
     "SMTP_HOST": os.getenv("SMTP_HOST", ""),

@@ -80,7 +80,8 @@ CHANGELOG = [
                "Kalau koneksi putus, isian disimpan di perangkat; saat membuka WLA lagi muncul tombol 'Pulihkan'. Pesan sukses/gagal simpan kini tampil menetap di atas form, dan baris bermasalah ditandai merah."]},
     {"id": 23, "date": "2026-12-14", "title": "Tambah anggota dari Panel", "kinds": ["leader", "manager"],
      "items": ["Panel → Anggota → '+ Tambah anggota': isi nama, job function, email, WhatsApp, tanggal mulai dihitung, dan PIN awal (opsional — kosongkan agar anggota membuat PIN sendiri saat pertama masuk).",
-               "Setelah ditambahkan muncul pesan undangan siap tempel ke WhatsApp (tanpa PIN). Hari sebelum tanggal mulai tidak dihitung bolong; tanggal mulai bisa diubah dari detail anggota. Tercatat di riwayat."]},
+               "Setelah ditambahkan muncul pesan undangan siap tempel ke WhatsApp (tanpa PIN). Hari sebelum tanggal mulai tidak dihitung bolong; tanggal mulai bisa diubah dari detail anggota. Tercatat di riwayat.",
+               "Semua pesan yang disalin (undangan anggota, pesan HR, pesan pengingat WA) kini selalu memakai alamat resmi https://dailytracker.crkgroup.app."]},
 ]
 
 LATEST = max(c["id"] for c in CHANGELOG)

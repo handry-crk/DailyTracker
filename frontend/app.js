@@ -578,9 +578,10 @@ function openMemberDrawer(mid) {
   $('#mdPin').onclick = () => { if (confirm(`Reset PIN ${m.name}?`)) act({resetPin: true}); };
   $('#mdWindow').onclick = () => { closeDrawer(); openWindow(mid); };
 }
+function appUrl() { return (S.meta && S.meta.publicUrl) || 'https://dailytracker.crkgroup.app'; }
 function memberInvite(m, hasPin) {
   const st = S.state.settings || {}, start = m.startDate || S.state.today;
-  return `Halo ${m.name}! 👋\nKamu sudah didaftarkan di *CRK Daily Tracker* tim Marketing & Branding.\n\n1. Buka ${location.origin}\n2. Pilih nama *${m.name}*\n3. ${hasPin ? 'Masukkan PIN awal (dikirim terpisah)' : 'Buat PIN 4–6 angka — PIN yang kamu ketik pertama kali jadi PIN kamu, simpan baik-baik'}\n\nLaporan harian mulai *${fmtID(start)}*, batas isi tiap hari kerja jam *${st.deadline || '21:00'} WIB*. Cara mengisi ada di menu *Panduan*. Aktifkan juga "Pengingat di HP" supaya tidak lupa 🙏`;
+  return `Halo ${m.name}! 👋\nKamu sudah didaftarkan di *CRK Daily Tracker* tim Marketing & Branding.\n\n1. Buka ${appUrl()}\n2. Pilih nama *${m.name}*\n3. ${hasPin ? 'Masukkan PIN awal (dikirim terpisah)' : 'Buat PIN 4–6 angka — PIN yang kamu ketik pertama kali jadi PIN kamu, simpan baik-baik'}\n\nLaporan harian mulai *${fmtID(start)}*, batas isi tiap hari kerja jam *${st.deadline || '21:00'} WIB*. Cara mengisi ada di menu *Panduan*. Aktifkan juga "Pengingat di HP" supaya tidak lupa 🙏`;
 }
 function openAddMember(prefill) {
   const st = S.state, today = S.state.today, dom = (() => { const c = {}; st.team.forEach(m => { const d = (m.email || '').split('@')[1]; if (d) c[d] = (c[d] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || 'citarasakuliner.com'; })();
@@ -621,7 +622,7 @@ function showAdded(m, hasPin) {
 }
 function waNum(p) { let d = String(p).replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); return d; }
 $('#btnAddMember').onclick = () => openAddMember();
-$('#hrLink').onclick = async () => { const s = S.state.settings; const txt = `Halo HR, data WLA (Task Individu per Function) tim Marketing & Branding bisa dilihat dan diunduh di ${location.origin} → tombol "Akses HR (WLA)" → masukkan PIN HR (dikirim terpisah). Di sana ada rekap FTE semua anggota, form Excel per orang, dan ZIP semua + rekap.`; try { await navigator.clipboard.writeText(txt); toast(s.hrEnabled ? 'Pesan tersalin — kirim PIN HR lewat jalur terpisah' : 'Pesan tersalin — PIN HR belum diatur, isi dulu lalu Simpan', !s.hrEnabled); } catch (e) { prompt('Salin pesan ini:', txt); } };
+$('#hrLink').onclick = async () => { const s = S.state.settings; const txt = `Halo HR, data WLA (Task Individu per Function) tim Marketing & Branding bisa dilihat dan diunduh di ${appUrl()} → tombol "Akses HR (WLA)" → masukkan PIN HR (dikirim terpisah). Di sana ada rekap FTE semua anggota, form Excel per orang, dan ZIP semua + rekap.`; try { await navigator.clipboard.writeText(txt); toast(s.hrEnabled ? 'Pesan tersalin — kirim PIN HR lewat jalur terpisah' : 'Pesan tersalin — PIN HR belum diatur, isi dulu lalu Simpan', !s.hrEnabled); } catch (e) { prompt('Salin pesan ini:', txt); } };
 $('#formSettings').addEventListener('input', () => { $('#formSettings').dataset.dirty = '1'; });
 $('#formSettings').onsubmit = async e => { e.preventDefault(); showErr($('#sErr'), '');
   const body = {deadline: $('#sDeadline').value, preReminderTime: $('#sPre').value, adminReminderTime: $('#sAdmin').value, teamReminderTime: $('#sTeam').value, weeklyRecapDay: $('#sWeekDay').value, weeklyRecapTime: $('#sWeekTime').value, workDays: $$('#sWorkDays input:checked').map(i => +i.value), adminEmail: $('#sAdminEmail').value, programs: lines($('#sPrograms').value), alerts: {time: $('#alTime').value, lowPct: +$('#alLow').value, missStreak: +$('#alStreak').value, inactiveDays: +$('#alInactive').value}, fair: {minDays: +$('#fMinDays').value, k: +$('#fK').value, fadeDays: +$('#fFade').value, recentBoost: +$('#fBoost').value, recentDays: +$('#fRecent').value, skipJoinDay: $('#fSkip').value === '1'}};

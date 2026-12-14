@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, Any
 
+from .links import public_url
 from .config import ENV, ROLES, ROLE_KPIS, ROLE_PREFIX, LEAVE_TYPES, CAPACITIES, STATUSES, KPI_LABELS, LEADER_ROLES, MONITOR_ROLES
 from .db import make_db
 from .service import Service, ApiError
@@ -139,7 +140,7 @@ async def meta():
     team = await svc.team(include_inactive=False)
     return {"roles": ROLES, "prefix": ROLE_PREFIX, "kpis": {r: [{"key": k, "label": l} for k, l in v] for r, v in ROLE_KPIS.items()},
             "kpiLabels": KPI_LABELS, "leaveTypes": LEAVE_TYPES, "capacities": CAPACITIES, "statuses": STATUSES,
-            "leaderRoles": LEADER_ROLES, "managerRoles": MONITOR_ROLES,
+            "leaderRoles": LEADER_ROLES, "managerRoles": MONITOR_ROLES, "publicUrl": public_url(await svc.settings()),
             "members": [{"id": m["id"], "name": m["name"], "role": m["role"], "needsPin": not m.get("pinHash")} for m in team],
             "appName": (await svc.settings()).get("appName"), "today": today_str()}
 
