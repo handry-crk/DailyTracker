@@ -295,6 +295,7 @@ function renderNav() {
 function showSection(id, scrollTop) {
   if (!available(id)) id = (isHr() ? 'sec-wla' : priv() ? 'sec-status' : mustReport() ? 'sec-form' : 'sec-status');
   S.section = id; localStorage.setItem('dt_section_' + (A().id || A().kind), id);
+  try { if (window.CRKNotif) window.CRKNotif.view('/' + id); } catch (e) { /* log aktivitas opsional */ }
   $$('.sections > .sec').forEach(el => el.classList.toggle('off', el.id !== id && !(id === 'sec-form' && el.id === 'sec-welcome')));
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
   if (scrollTop) window.scrollTo({top: 0, behavior: 'smooth'});

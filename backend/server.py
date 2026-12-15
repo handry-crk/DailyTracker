@@ -97,6 +97,18 @@ async def actor_from(authorization: Optional[str] = Header(None)):
     raise ApiError("Sesi tidak valid", 401)
 
 
+async def crk_actor(a=Depends(actor_from)):
+    if a.get("kind") in ("anon", "view"):
+        raise HTTPException(401, "Silakan masuk terlebih dahulu")
+    return a
+
+
+from .crk_setup import make_crk  # noqa: E402
+
+crk = make_crk(db, crk_actor)
+app.include_router(crk.router)
+
+
 def privileged(a): return a.get("kind") in ("leader", "manager", "panel")
 def is_hr(a): return a.get("kind") == "hr"
 def wla_reader(a): return privileged(a) or is_hr(a)
@@ -153,23 +165,37 @@ async def register(p: RegisterIn):
 
 
 @app.post("/api/auth/login")
-async def login(p: LoginIn):
-    m, created = await svc.login(p.memberId, p.pin)
+async def login(p: LoginIn, request: Request):
+    try:
+        m, created = await svc.login(p.memberId, p.pin)
+    except ApiError as e:
+        who = await svc.member(p.memberId)
+        await crk.record("gagal masuk", dict(who, kind=logic.role_kind(who["role"])) if who else None, request,
+                         name=str(p.memberId)[:60], detail="Akun terkunci" if e.status == 423 else ("PIN salah" if who else "Nama tidak dikenal"))
+        raise
+    await crk.record("aktivasi" if created else "masuk", dict(m, kind=logic.role_kind(m["role"])), request,
+                     detail="PIN dibuat" if created else "")
     return {"token": member_token(m), "member": svc.public_member(m), "pinCreated": created}
 
 
 @app.post("/api/auth/panel-login")
-async def panel_login(p: PinIn):
+async def panel_login(p: PinIn, request: Request):
     s = await svc.settings()
-    if not pin_verify(s.get("panelPinHash"), p.pin): raise ApiError("PIN panel salah", 401)
+    if not pin_verify(s.get("panelPinHash"), p.pin):
+        await crk.record("gagal masuk", None, request, name="Panel", detail="PIN panel salah")
+        raise ApiError("PIN panel salah", 401)
+    await crk.record("masuk", {"kind": "panel", "name": "Panel", "id": "panel"}, request)
     return {"token": panel_token(s)}
 
 
 @app.post("/api/auth/hr-login")
-async def hr_login(p: PinIn):
+async def hr_login(p: PinIn, request: Request):
     s = await svc.settings()
     if not s.get("hrPinHash"): raise ApiError("Akses HR belum diaktifkan. Minta Leader/Manager mengatur PIN HR di Panel.", 403)
-    if not pin_verify(s.get("hrPinHash"), p.pin): raise ApiError("PIN HR salah", 401)
+    if not pin_verify(s.get("hrPinHash"), p.pin):
+        await crk.record("gagal masuk", None, request, name="HR", detail="PIN HR salah")
+        raise ApiError("PIN HR salah", 401)
+    await crk.record("masuk", {"kind": "hr", "name": "HR", "id": "hr"}, request)
     await svc.audit({"name": "HR", "id": "hr"}, "Masuk HR", "akses WLA")
     return {"token": hr_token(s)}
 

@@ -1,0 +1,77 @@
+/* CRK Yang baru + Log aktivitas — gaya standar (tone CRK: cream, merah bata, charcoal). */
+button.crkn-bell.crkn-bell{position:relative;display:inline-flex!important;align-items:center;justify-content:center;width:40px!important;height:40px!important;min-width:40px;min-height:0;border-radius:999px!important;border:1px solid rgba(43,43,43,.14)!important;background:#FFFDF9!important;color:#2B2B2B!important;cursor:pointer;padding:0!important;margin:0 6px 0 0;font:inherit;line-height:1;box-shadow:none;vertical-align:middle;text-transform:none;letter-spacing:0}
+button.crkn-bell.crkn-bell:hover{border-color:#B42F27!important;color:#B42F27!important}
+.crkn-bell:focus-visible{outline:3px solid rgba(180,47,39,.35);outline-offset:2px}
+button.crkn-bell.crkn-float{position:fixed;bottom:88px;right:16px;z-index:2147482990;box-shadow:0 4px 14px rgba(0,0,0,.18);margin:0;width:44px!important;height:44px!important}
+.crkn-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#B42F27;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-sizing:border-box}
+.crkn-badge[hidden]{display:none}
+.crkn-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(30,26,22,.45);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2B2B2B;font-size:14px;line-height:1.5}
+.crkn-ov *{box-sizing:border-box}
+.crkn-box{background:#FFFDF9;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:calc(100vh - 32px);width:100%;overflow:hidden}
+.crkn-popup{max-width:520px}
+.crkn-panel{max-width:980px;height:calc(100vh - 32px)}
+.crkn-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px 12px;border-bottom:1px solid #EFE7D8;background:#ECE4D4}
+.crkn-head h2{margin:0;font-size:18px;font-weight:800;color:#2B2B2B}
+.crkn-sub{margin:2px 0 8px;color:#6B635A;font-size:13px}
+.crkn-x{border:0;background:transparent;font-size:26px;line-height:1;width:40px;height:40px;border-radius:999px;cursor:pointer;color:#2B2B2B}
+.crkn-x:hover{background:rgba(0,0,0,.06)}
+.crkn-scroll{overflow:auto;padding:14px 20px;flex:1}
+.crkn-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 20px;border-top:1px solid #EFE7D8}
+.crkn-item{border:1px solid #EFE7D8;border-radius:12px;padding:12px 14px;margin:0 0 10px;background:#fff}
+.crkn-item.crkn-unread{border-left:4px solid #B42F27}
+.crkn-item h3{margin:4px 0 2px;font-size:15px;font-weight:700}
+.crkn-item p{margin:0 0 6px;white-space:pre-line}
+.crkn-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:#6B635A}
+.crkn-tag{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid #B42F27;color:#B42F27;font-weight:600}
+.crkn-tag-ann{background:#B42F27;color:#fff}
+.crkn-dot{width:8px;height:8px;border-radius:50%;background:#B42F27;display:inline-block}
+.crkn-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid #B42F27;background:#B42F27;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.crkn-btn:hover{filter:brightness(.95)}
+.crkn-btn:focus-visible,.crkn-link:focus-visible,.crkn-tabs button:focus-visible,.crkn-seg button:focus-visible{outline:3px solid rgba(180,47,39,.35);outline-offset:2px}
+.crkn-ghost{background:#fff;color:#B42F27}
+.crkn-danger{background:#fff;color:#9B1C1C;border-color:#9B1C1C;min-height:36px;margin-top:4px}
+.crkn-link{border:0;background:none;color:#B42F27;font:inherit;font-weight:700;padding:6px 0;cursor:pointer;text-decoration:underline}
+.crkn-tabs{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid #EFE7D8;overflow-x:auto}
+.crkn-tabs button{border:0;background:none;padding:10px 12px;font:inherit;font-weight:600;color:#6B635A;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;min-height:44px}
+.crkn-tabs button[aria-selected="true"]{color:#B42F27;border-bottom-color:#B42F27}
+.crkn-seg{display:inline-flex;border:1px solid #E2D8C6;border-radius:999px;padding:3px;margin:4px 0 10px;background:#F6F1E7}
+.crkn-seg button{border:0;background:none;border-radius:999px;padding:6px 14px;font:inherit;font-weight:600;color:#6B635A;cursor:pointer;min-height:36px}
+.crkn-seg button[aria-selected="true"]{background:#fff;color:#B42F27;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.crkn-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.crkn-empty{padding:24px 8px;text-align:center;color:#6B635A}
+.crkn-err{color:#9B1C1C;font-weight:600;margin:6px 0}
+.crkn-err:empty{display:none}
+.crkn-h3{font-size:15px;margin:18px 0 8px}
+.crkn-form{display:grid;gap:6px;max-width:620px}
+.crkn-form label,.crkn-filters label span{font-weight:600;font-size:13px}
+.crkn-form input,.crkn-form textarea,.crkn-filters select,.crkn-filters input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid #D8CDB9;border-radius:10px;background:#fff;color:#2B2B2B;width:100%;min-height:40px}
+.crkn-form fieldset{border:1px solid #EFE7D8;border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.crkn-form legend{font-size:13px;font-weight:600;padding:0 4px}
+.crkn-chk{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-weight:400!important}
+.crkn-chk input{width:18px;min-height:18px;height:18px}
+.crkn-form .crkn-btn{justify-self:start;margin-top:6px}
+.crkn-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-bottom:12px}
+.crkn-filters label{display:grid;gap:2px}
+.crkn-fbtn{display:flex;gap:6px}
+.crkn-table{width:100%;border-collapse:collapse;font-size:13px}
+.crkn-table th{text-align:left;font-weight:700;color:#6B635A;border-bottom:2px solid #EFE7D8;padding:8px 6px;white-space:nowrap;position:sticky;top:-14px;background:#FFFDF9}
+.crkn-table td{border-bottom:1px solid #F1EADD;padding:8px 6px;vertical-align:top}
+.crkn-table tr.crkn-warn td{background:#FDF0EE}
+.crkn-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483001;background:#2B2B2B;color:#fff;padding:10px 16px;border-radius:12px;font:600 14px/1.4 "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
+.crkn-toast.crkn-bad{background:#9B1C1C}
+@media (max-width:720px){
+  .crkn-ov{padding:0;align-items:stretch}
+  .crkn-box{border-radius:0;max-height:100vh;height:100%}
+  .crkn-popup{height:auto;max-height:100vh;margin-top:auto;border-radius:16px 16px 0 0}
+  .crkn-filters{grid-template-columns:1fr 1fr}
+  .crkn-fbtn{grid-column:1/-1}
+  .crkn-fbtn .crkn-btn{flex:1}
+  .crkn-foot .crkn-btn{flex:1}
+  .crkn-table thead{display:none}
+  .crkn-table,.crkn-table tbody,.crkn-table tr,.crkn-table td{display:block;width:100%}
+  .crkn-table tr{border:1px solid #EFE7D8;border-radius:10px;margin-bottom:8px;padding:6px 10px;background:#fff}
+  .crkn-table td{border:0;padding:2px 0;display:flex;gap:8px}
+  .crkn-table td::before{content:attr(data-h);flex:0 0 42%;color:#6B635A;font-weight:600}
+  .crkn-scroll{padding:12px 14px}
+}
+@media print{.crkn-bell,.crkn-ov{display:none!important}}

@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/styles.css?v=1">
+<script src="/static/crk-notif.js?v=1" defer data-auth="ls:dt_token"></script>
 </head>
 <body>
 <header class="hdr">
@@ -408,7 +409,7 @@
               <div class="row"><a class="btn sm ghost" id="btnBackupDl" href="#">Unduh backup JSON</a><button class="btn sm ghost" data-job="backup" type="button">Backup sekarang</button><button class="btn sm ghost" id="btnImport" type="button">Impor backup JSON</button><input id="importFile" type="file" accept="application/json" class="hidden"><button class="btn sm ghost" id="btnSample" type="button">Isi data contoh</button></div>
             </div>
             <div class="pcard"><h3>Log pengingat 7 hari</h3><div id="reminderLogs"></div></div>
-            <div class="pcard" style="grid-column:1/-1"><h3>Riwayat perubahan</h3><div id="auditLogs"></div></div>
+            <div class="pcard" style="grid-column:1/-1"><h3>Riwayat perubahan</h3><p class="small muted" style="margin:0 0 8px">Siapa masuk dan bagian yang dibuka ada di <button type="button" class="btn ghost sm" data-crk-open="log">Log aktivitas</button> (Manager dan PIN panel).</p><div id="auditLogs"></div></div>
           </div>
         </div>
       </section>
