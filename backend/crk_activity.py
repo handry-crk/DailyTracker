@@ -119,8 +119,9 @@ class _Store:
             xs.sort(key=lambda d: d.get(sort_desc) or "", reverse=True)
             return [dict(d) for d in xs[:limit]]
         cur = c.find(flt).sort(sort_desc, -1)
-        if hasattr(cur, "to_list") and inspect.iscoroutinefunction(cur.to_list):
-            return await cur.to_list(limit)
+        if hasattr(cur, "to_list"):
+            # motor membungkus to_list sehingga iscoroutinefunction() False; cukup await bila hasilnya awaitable
+            return list(await self._r(cur.to_list(limit)))
         return list(cur.limit(limit))
 
     async def find_one(self, name: str, flt: dict) -> dict | None:

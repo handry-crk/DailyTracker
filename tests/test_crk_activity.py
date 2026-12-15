@@ -159,3 +159,30 @@ def test_prune_and_record_never_raises():
         crk.store._get = lambda: 1 / 0  # DB rusak → record tetap diam
         await crk.record("masuk", USERS["tA"], None)
     asyncio.run(run())
+
+
+def test_motor_style_cursor_to_list_not_coroutinefunction():
+    """Regresi 15 Des: motor asli membungkus to_list (iscoroutinefunction False) → dulu 500 di produksi."""
+    import asyncio
+
+    class Cur:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def sort(self, *a):
+            return self
+
+        def to_list(self, n):  # fungsi biasa yang mengembalikan awaitable, seperti motor
+            async def go():
+                return self.rows[:n]
+            return go()
+
+        def __iter__(self):
+            raise TypeError("'AsyncIOMotorCursor' object is not iterable")
+
+    class Col:
+        def find(self, flt):
+            return Cur([{"_id": "a", "at": "2026-12-15T00:00:00Z", "kind": "masuk"}])
+
+    store = crk_mod._Store(lambda: {"crk_activity": Col()})
+    assert asyncio.run(store.find("crk_activity", {}, 10))[0]["_id"] == "a"
